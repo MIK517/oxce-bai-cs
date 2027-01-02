@@ -139,7 +139,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             AdvanceUnblocked(campaign, 12);
             Reload(content, campaign, 81, "generated-escort-hunt-following.sav");
             AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO", int.MaxValue), content,
-                new SplitMix64RandomSource(81)), "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+                new SplitMix64RandomSource(81)), OutOfRange(hunting ? "the half hour's tick" : "the day's tick"));
             var owner = initial.Bases[0];
             initial = initial with
             {
@@ -159,8 +159,8 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         var content = GeneratedEscortContent(hunting, ground: false, leader: false, radar: 300,
             mode: 2, percentage: 50, count: 2);
         var initial = TargetedGeneratedEscortSnapshot(content, hunting, new(Degrees(10), Degrees(8)));
-        AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO", int.MaxValue - 1), content,
-            new SplitMix64RandomSource(81)), "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+        AssertTimeRefusedByItsDraws(content, initial.WithNextId("STR_UFO", int.MaxValue - 1),
+            OutOfRange(hunting ? "the half hour's tick" : "the day's tick"), static after => after.World.Ufos.Count(static ufo => ufo.Id != 0) < 2);
         HashSet<(bool First, bool Second)> outcomes = [];
         for (ulong seed = 1; seed <= 32; seed++)
         {

@@ -40,8 +40,8 @@ public sealed class PrivateBattleGenerationTests
     // The loaded save each campaign came from, which a loaded rewrite writes over.
     internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CampaignState, OxceSaveDocument> Sources = [];
 
-    // Real mods run with the production forecast work bounds (branch 6 S3).
-    public PrivateBattleGenerationTests() => CampaignWorld.ProductionWorkBounds = true;
+    // A day of a real mod costs too much with every five-second tick on a shadow (ADR 0058).
+    public PrivateBattleGenerationTests() => CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
 
     private static readonly (string Master, string AddOn, string Family)[] Families =
     [

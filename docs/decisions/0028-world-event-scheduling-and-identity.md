@@ -1,6 +1,8 @@
 # ADR 0028: World event scheduling and sidecar identity
 
-Status: accepted, 2026-09-26.
+Status: accepted, 2026-09-26. Since Phase 8 branch 6
+no preflight looks at this before a tick: execution checks it on the tick's shadow, which is dropped if it refuses
+([ADR 0058](0058-longer-ticks-on-a-shadow.md)).
 
 ## Decision
 

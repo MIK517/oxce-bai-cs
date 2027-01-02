@@ -127,6 +127,19 @@ public sealed class StrategicWorldDetectionScriptsTests
         Assert.False(Assert.Single(campaign.Capture().World.Ufos).Detected);
     }
 
+    [Theory]
+    [InlineData(2, false)] // the decoder's bit without the radar's, which only a script can answer
+    [InlineData(3, true)]
+    public void AContactStaysOnlyWithTheRadarsBitOfAScriptsAnswer(int type, bool detected)
+    {
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: $"ufos: [{{type: UFO_BIT, speedMax: 2200, damageMax: 50, scripts: {{detectUfoFromBase: \"return {type} 100;\"}}}}]\n");
+        var start = CreateUfoTransitCampaign(content, HalfHour, "UFO_BIT", 2200).Capture();
+        start = start with { World = start.World with { Ufos = [start.World.Ufos[0] with { Detected = true }] } };
+        var campaign = CampaignState.Restore(start, content, new SplitMix64RandomSource(94));
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal(detected, Assert.Single(campaign.Capture().World.Ufos).Detected);
+    }
+
     [Fact]
     public void AnUnsupportedBindingRefusesThePromotedTickWithNothingChanged()
     {
@@ -275,18 +288,17 @@ public sealed class StrategicWorldDetectionScriptsTests
     }
 
     [Fact]
-    public void AMonthTickIsMarkedBeforeItsHandlersCreateTheUfosItsHalfHourPassDetects()
+    public void AMonthTickPlaysTheScriptThoughItsHandlersCreateTheUfosItsHalfHourPassDetects()
     {
-        // A mark found only after a stage point would be a refusal: a month tick with a script that could run is promoted at once.
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: """
             ufos:
-              - type: UFO_MONTH_MARK
+              - type: UFO_MONTH_SCRIPT
                 speedMax: 2200
                 damageMax: 50
                 scripts:
                   detectUfoFromBase: "return detection_type detection_chance;"
             """);
-        var campaign = CampaignState.Restore(CreateSnapshot(content, "Month mark") with { Time = new(1, 31, 1, 1999, 23, 59, 55) },
+        var campaign = CampaignState.Restore(CreateSnapshot(content, "Month script") with { Time = new(1, 31, 1, 1999, 23, 59, 55) },
             content, new SplitMix64RandomSource(94));
         var promoted = CampaignState.PromotedTicks;
 
@@ -297,10 +309,10 @@ public sealed class StrategicWorldDetectionScriptsTests
     }
 
     [Fact]
-    public void ADayTickWithAnAlienBaseIsMarkedBeforeItsHandlerCreatesTheMissionThatSpawnsAUfo()
+    public void ADayTickWithAnAlienBasePlaysTheScriptThoughItsHandlerCreatesTheMissionThatSpawnsAUfo()
     {
         // GenerateSupplyMission runs in the day's handler and the mission's first wave can spawn in the same tick's half-hour
-        // pass: with no mission and no UFO yet, an alien base alone has to mark the tick.
+        // pass, with no mission and no UFO before.
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-activity");
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-alien-base-activity.rul"], extraRules: """
             ufos:

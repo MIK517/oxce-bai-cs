@@ -103,17 +103,6 @@ public sealed class StrategicWorldSiteResearchGenerationTests
     }
 
     [Fact]
-    public void DailyMissionBirthsConsumeResearchValidationWorkBeforeMutation()
-    {
-        var content = Content();
-        var campaign = CampaignState.Restore(Snapshot(content), content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        var forecast = campaign.MissionResearch.CreateForecast(precedingWork: 800_000, precedingMissionBirths: 100_000);
-        Assert.Equal("Mission research exceeds the supported discovery work limit.", forecast.Advance("CORE"));
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-    }
-
-    [Fact]
     public void DailyCounterOnlyCreationRunsBeforeSiteResearchWithoutActorBirths()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-alien-base-generation");

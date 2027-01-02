@@ -223,7 +223,7 @@ the main menu. The decisions are in [ADR 0054](decisions/0054-menus-saves-and-op
 - The starting base's `globalTemplates` and `ufopediaRuleStatus`, which `Mod::newSave` gives to the new campaign, are named by a
   warning when the rules are linked (`OXCE-MOD-0022`) and left out until branches 4 and 8 (the templates) and 10 (the status); the
   phase plan's hand-off has their rows. So are, since the branch audit (S16), the keys `Base::load` reads of it beside them:
-  `transfers`, `research` and `productions` (branch 9), `inBattlescape` and `retaliationTarget` (branch 6). The audit also tested
+  `transfers`, `research` and `productions` (branch 9), `inBattlescape` and `retaliationTarget` (branch 6, done in its S17). The audit also tested
   the globe's centre for a starting base with a site and a name, and with a name only.
 - No mod of the private corpus gives its starting base a site; the public tests build one from the logistics fixture.
 - `--sdl-menu-smoke` goes on from the main menu: it clicks New Game and OK and ends a second after the geoscape opened. Checked

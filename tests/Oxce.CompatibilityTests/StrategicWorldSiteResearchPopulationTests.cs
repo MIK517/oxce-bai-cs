@@ -37,7 +37,7 @@ public sealed class StrategicWorldSiteResearchPopulationTests
         var patrol = campaign.Execute(new PatrolCraft(snapshot.Bases[0].Id, "SHIP", 1));
         Assert.Empty(patrol.Events.OfType<CampaignActionBlocked>());
         AdvanceUnblocked(campaign, 359);
-        AssertTimeBlocked(campaign, "Mission research diary exceeds its supported population or identity range.");
+        AssertTimeBlocked(campaign, "Research diary exceeds its supported population or identity range.");
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class StrategicWorldSiteResearchPopulationTests
         }) with
         { ResearchDiarySequence = ulong.MaxValue };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        AssertTimeBlocked(campaign, "Mission research diary exceeds its supported population or identity range.");
+        AssertTimeBlocked(campaign, "Research diary exceeds its supported population or identity range.");
         var site = snapshot.World.MissionSites[0];
         var dispatch = campaign.Execute(new DispatchCraftToTarget(snapshot.Bases[0].Id, "SHIP", 1,
             new(WorldTargetKind.MissionSite, "DIARY_SITE", site.Id, site.Longitude, site.Latitude)));

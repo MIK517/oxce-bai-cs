@@ -58,21 +58,44 @@ public sealed partial class CampaignState
             AddToStores(owner, handle, 1);
             if (--items[type] <= 0) items.Remove(type);
         }
-        foreach (var item in personal.EquipmentLayout)
-        {
-            if (!item.Fixed) Move(item.ItemType);
-            foreach (var ammunition in item.AmmoItems) Move(ammunition);
-        }
-        owner.Crafts[craftIndex] = owner.Crafts[craftIndex] with { Logistics = logistics with { Items = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(items) } };
+        foreach (var type in LayoutItems(personal)) Move(type);
+        SetCraftItems(owner, craftIndex, items);
     }
+
+    /// <summary>
+    /// <c>Soldier::autoMoveEquipment</c> for a command, on copies: between the craft and the stores, with nothing lost where a stock is full (an overflow refuses the command, by
+    /// <see cref="PlanRefusal"/>), as the command can wait and the debriefing cannot. Returns what the craft then holds.
+    /// </summary>
+    private Dictionary<string, int> MoveLayout(IReadOnlyDictionary<string, int> craft, Dictionary<RuleHandle<ItemRuleFamily>, int> stock, SoldierPersonalState personal, bool toStores)
+    {
+        var items = new Dictionary<string, int>(craft, StringComparer.Ordinal);
+        foreach (var type in LayoutItems(personal))
+        {
+            if (!_content.RuntimeRules.Items.TryGet(type, out var handle)) continue;
+            var held = items.GetValueOrDefault(type);
+            if ((toStores ? held : stock.GetValueOrDefault(handle)) <= 0) continue;
+            ChangeStock(stock, handle, toStores ? 1 : -1);
+            held = checked(held + (toStores ? -1 : 1));
+            if (held == 0) items.Remove(type);
+            else items[type] = held;
+        }
+        return items;
+    }
+
+    private static IEnumerable<string> LayoutItems(SoldierPersonalState personal) =>
+        personal.EquipmentLayout.SelectMany(static item => item.Fixed ? item.AmmoItems : item.AmmoItems.Prepend(item.ItemType));
+
+    private static void SetCraftItems(BaseState owner, int craftIndex, Dictionary<string, int> items) =>
+        owner.Crafts[craftIndex] = owner.Crafts[craftIndex] with
+        { Logistics = owner.Crafts[craftIndex].Logistics with { Items = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(items) } };
 
     /// <summary>
     /// <c>canSpawnInstantEvent</c> and the window's <c>eventLogic</c>: runs the event on the campaign now, with what it notified (the window it opened) in <paramref name="notifications"/>. False when research
     /// interrupted the event.
     /// </summary>
-    internal bool SpawnInstantEvent(string ruleId, List<ICampaignEvent> notifications)
+    internal bool SpawnInstantEvent(string ruleId, List<ICampaignEvent> notifications, bool provesAdhocMissions = false)
     {
-        var effects = new TimeEffects(this);
+        var effects = new TimeEffects(this) { ProvesAdhocMissions = provesAdhocMissions };
         var ran = _handlers.Operation<ICampaignEventScheduling>().SpawnInstant(ruleId, effects);
         if (effects.Events is { } raised) notifications.AddRange(raised);
         return ran;
@@ -81,7 +104,7 @@ public sealed partial class CampaignState
     /// <summary>
     /// Whether the event could not be run on a copy of the campaign as it stands (a payload the port cannot bound, a full history, an ad hoc script it refuses, a city-specific event with no region): the reason,
     /// or null. The copy holds no battle and the stream is put back, so nothing changes. The debriefing asks it for every event the mission may spawn before it changes anything; the campaign the event
-    /// meets has the debriefing's changes (funds, stores, score), so only a failure that depends on them (an arithmetic overflow at the limit) is left to meet.
+    /// meets draws anew, for which its lists and its ad hoc mission scripts are proved for every draw (<see cref="TimeEffects.ProvesAdhocMissions"/>), and has the debriefing's changes (funds, stores, score), so only a failure that depends on them (an arithmetic overflow at the limit) is left to meet.
     /// </summary>
     internal string? InstantEventReason(string ruleId)
     {
@@ -91,12 +114,12 @@ public sealed partial class CampaignState
             {
                 // The copy holds no battle (the real event runs with it still attached, deleted only afterwards); no payload reads the battle.
                 var shadow = CreateShadow(withoutBattle: true);
-                shadow.SpawnInstantEvent(ruleId, []);
+                shadow.SpawnInstantEvent(ruleId, [], provesAdhocMissions: true);
                 return (string?)null;
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                return error.Message;
+                return InputRefusal(error, "the event's payload");
             }
         });
     }

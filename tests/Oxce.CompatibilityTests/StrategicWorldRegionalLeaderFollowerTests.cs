@@ -102,7 +102,7 @@ public sealed class StrategicWorldRegionalLeaderFollowerTests
             },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "A newborn leader's follower is not a flying escort with a waypoint, which the reference does not make.");
+            "Landed UFO timer or altitude is invalid.");
     }
 
     internal static CampaignSnapshot Snapshot(RuntimeContent content, ulong seed, bool reverse)

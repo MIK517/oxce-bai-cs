@@ -55,9 +55,9 @@ public sealed class StrategicWorldSiteResearchGeneratedObjectiveTests
         Assert.False(Assert.Single(after.World.Missions).Interrupted);
         Assert.Equal(2, after.World.AlienBases.Count);
         Assert.Equal("CORE", Assert.Single(after.ResearchDiary).RuleId);
-        Assert.Equivalent(after, Reload(content, campaign, 17, "late-final-unused-link.sav").Capture(), strict: true);
+        Assert.Equivalent(AsLoaded(content, after), Reload(content, campaign, 17, "late-final-unused-link.sav").Capture(), strict: true);
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_ALIEN_BASE", int.MaxValue), content, new SplitMix64RandomSource(17)),
-            "Base objective IDs are exhausted or collide.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class StrategicWorldSiteResearchGeneratedObjectiveTests
         Assert.Equal(2, after.World.AlienBases.Count);
         Assert.True(Assert.Single(after.Countries).NewPact);
         Assert.Equal("CORE", Assert.Single(after.ResearchDiary).RuleId);
-        Assert.Equivalent(after, Reload(content, campaign, 17, "late-endless-research.sav").Capture(), strict: true);
+        Assert.Equivalent(AsLoaded(content, after), Reload(content, campaign, 17, "late-endless-research.sav").Capture(), strict: true);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class StrategicWorldSiteResearchGeneratedObjectiveTests
         var initial = Snapshot(content, hunting: true);
         initial = initial with { World = initial.World with { AlienBaseBirthSequence = ulong.MaxValue } };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Base objective birth sequence is exhausted.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Fact]
@@ -113,7 +113,8 @@ public sealed class StrategicWorldSiteResearchGeneratedObjectiveTests
         for (var objective = 1; objective <= 3; objective++)
         {
             var content = Content(objective, hunting: true);
-            var initial = Snapshot(content, hunting: true);
+            // Without a destination, which a load would give it anew with the full speed.
+            var initial = Snapshot(content, hunting: true).WithCraft("SHIP", static craft => craft with { Logistics = craft.Logistics! with { Destination = null } });
             var batched = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
             var reloaded = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
             AdvanceUnblocked(batched, 1);
@@ -175,7 +176,7 @@ public sealed class StrategicWorldSiteResearchGeneratedObjectiveTests
         Assert.Equal(2, campaign.Capture().World.AlienBases.Count);
         Assert.Equal("CORE", Assert.Single(campaign.Capture().ResearchDiary).RuleId);
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_ALIEN_BASE", int.MaxValue), content, new SplitMix64RandomSource(17)),
-            "Base objective IDs are exhausted or collide.");
+            OutOfRange("the day's tick"));
         Assert.Equivalent(campaign.Capture(), Reload(content, campaign, 17, "daily-final-unused-link.sav").Capture(), strict: true);
     }
 

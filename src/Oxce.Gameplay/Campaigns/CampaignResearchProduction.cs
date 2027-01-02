@@ -32,27 +32,11 @@ public interface ICampaignResearchProductionQuery
     bool QueryResearched(string id);
 }
 
-/// <summary>Read-only proof for guards that run before the daily research handler.</summary>
-internal interface ICampaignResearchPreflight
-{
-    IReadOnlySet<string> GuaranteedResearchAfterDailyProgress();
-    IReadOnlySet<string> PossibleResearchAfterDailyProgress();
-    bool TryForecastDailyStocks(ref long work, out DailyResearchStockForecast forecast, bool includeDiscoveries = false);
-    bool TryForecastDailyWorldStocks(ref long work, out DailyResearchStockForecast forecast);
-    bool HasDisabledDailyProjects(ref long work);
-}
-
 /// <summary>World arcs use SavedGame::addFinishedResearch, without daily project side effects.</summary>
 internal interface ICampaignArcResearch
 {
     bool IsResearched(string id);
-    string? GrantReason(string id);
     string Grant(string id);
-    bool ScoreCapacityFits(IReadOnlyList<IReadOnlySet<string>> possibleGrantSlots);
-    bool DiaryCapacityFits(IReadOnlyList<IReadOnlySet<string>> possibleGrantSlots);
-    IReadOnlySet<string> PossibleDisables(string id);
-    IReadOnlySet<string> PossibleAutomaticResearch();
-    string? Lookup(string id);
 }
 
 public sealed record CampaignResearchChoice(string RuleId, int Cost, string? UnavailableReason);
@@ -65,22 +49,15 @@ public sealed record CampaignResearchProduction(
     IReadOnlyList<CampaignResearchChoice> ResearchChoices, IReadOnlyList<CampaignResearchProject> Research,
     IReadOnlyList<CampaignProductionChoice> ProductionChoices, IReadOnlyList<CampaignProductionProject> Productions);
 
-public sealed partial class CampaignState : ICampaignResearchProductionQuery, ICampaignResearchPreflight, ICampaignArcResearch, ICampaignProductionPreflight
+public sealed partial class CampaignState : ICampaignResearchProductionQuery, ICampaignArcResearch
 {
     private void RegisterResearchProduction(CampaignCapabilityRegistry registry)
     {
-        registry.Operation<ICampaignResearchPreflight>(this);
-        registry.Operation<ICampaignProductionPreflight>(this);
         registry.Operation<ICampaignArcResearch>(this);
         registry.Operation<ICampaignMissionResearch>(this);
         registry.Operation<ICampaignCustomCounters>(this);
         registry.Command<ConfigureResearchProject>(ConfigureResearch);
         registry.Command<ConfigureProductionProject>(ConfigureProduction);
-        registry.Preflight(CampaignPreflightOrder.ResearchProduction, "research and production",
-            (_, highest) => PreflightResearchProduction(highest));
-        // The price scripts of a sold production run in the tick itself, on a shadow, with the reference's error rule (S13).
-        registry.Restriction(CampaignPreflightOrder.ResearchProduction + 1, "production price scripts", (_, _, _) =>
-            _productionPriceScripts ? ProductionPriceScriptsReason : null);
         registry.Timed(CampaignTimeTrigger.OneHour, CampaignTimeOrder.HourProduction, "production", AdvanceProductionHourly);
         registry.Capture(snapshot => snapshot with
         {
@@ -97,174 +74,33 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             _manufactureRuleStatus = new Dictionary<string, int>(snapshot.ManufactureRuleStatus, StringComparer.Ordinal);
             RestoreResearchDiary(snapshot);
         });
+        registry.Adopt("research and production", this, static (shadow, campaign) =>
+        {
+            campaign._completedResearch = shadow._completedResearch;
+            campaign._researchRuleStatus = shadow._researchRuleStatus;
+            campaign._manufactureRuleStatus = shadow._manufactureRuleStatus;
+            campaign._researchDiary = shadow._researchDiary;
+            campaign._researchDiarySequence = shadow._researchDiarySequence;
+        });
     }
 
-    private bool? _researchEventWeightsFit;
-
     internal bool HasCompletedResearch(string id) => _completedResearch.Contains(id);
-
-    internal ICampaignResearchPreflight ResearchPreflight => _handlers.Operation<ICampaignResearchPreflight>();
 
     internal ICampaignArcResearch ArcResearch => _handlers.Operation<ICampaignArcResearch>();
 
     bool ICampaignArcResearch.IsResearched(string id) => _debugMode || _completedResearch.Contains(id);
 
-    string? ICampaignArcResearch.GrantReason(string id)
-    {
-        if (_bases.Count == 0) return "Arc research requires a headquarters base.";
-        return _content.RuntimeRules.Research.TryGet(id, out _) ? null : $"Required arc research '{id}' does not exist.";
-    }
-
     string ICampaignArcResearch.Grant(string id)
     {
-        var rule = _content.RuntimeRules.Research.GetRequiredValue(id);
+        if (_bases.Count == 0) throw new UnsupportedTickException("Arc research requires a headquarters base.");
+        if (!_content.RuntimeRules.Research.TryGet(id, out var handle))
+            throw new UnsupportedTickException($"Required arc research '{id}' does not exist.");
+        var rule = _content.RuntimeRules.Research[handle].Value;
         var discoveries = new List<string>();
         AddFinishedResearch(_bases[0], id, discoveries);
         if (rule.Lookup.Length == 0 || !_content.RuntimeRules.Research.TryGet(rule.Lookup, out _)) return id;
         AddFinishedResearch(_bases[0], rule.Lookup, discoveries);
         return rule.Lookup;
-    }
-
-    string? ICampaignArcResearch.Lookup(string id) =>
-        _content.RuntimeRules.Research.TryGet(id, out var handle) &&
-        _content.RuntimeRules.Research[handle].Value.Lookup.Length != 0
-            ? _content.RuntimeRules.Research[handle].Value.Lookup : null;
-
-    IReadOnlySet<string> ICampaignArcResearch.PossibleDisables(string id) =>
-        _content.RuntimeRules.Research.TryGet(id, out var handle)
-            ? _content.RuntimeRules.Research[handle].Value.Disables.ToHashSet(StringComparer.Ordinal)
-            : new HashSet<string>(StringComparer.Ordinal);
-
-    IReadOnlySet<string> ICampaignArcResearch.PossibleAutomaticResearch() =>
-        _content.RuntimeRules.Research.Rules.Where(entry => entry.Value.Cost == 0)
-            .Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
-
-    bool ICampaignArcResearch.ScoreCapacityFits(IReadOnlyList<IReadOnlySet<string>> possibleGrantSlots)
-    {
-        // Each slot grants at most one candidate. A direct grant and its optional
-        // lookup each run an automatic zero-cost chain; bound both score signs.
-        long automaticPositive = 0;
-        long automaticNegative = 0;
-        foreach (var entry in _content.RuntimeRules.Research.Rules)
-            if (entry.Value.Cost == 0)
-            {
-                automaticPositive += Math.Max(0, (long)entry.Value.Points);
-                automaticNegative += Math.Min(0, (long)entry.Value.Points);
-            }
-        long positive = 0;
-        long negative = 0;
-        foreach (var slot in possibleGrantSlots)
-        {
-            long slotPositive = 0;
-            long slotNegative = 0;
-            foreach (var id in slot)
-            {
-                var rule = _content.RuntimeRules.Research.GetRequiredValue(id);
-                var candidatePositive = Math.Max(0, (long)rule.Points) + automaticPositive;
-                var candidateNegative = Math.Min(0, (long)rule.Points) + automaticNegative;
-                if (rule.Lookup.Length != 0 && _content.RuntimeRules.Research.TryGet(rule.Lookup, out var lookup))
-                {
-                    var linked = _content.RuntimeRules.Research[lookup].Value;
-                    candidatePositive += Math.Max(0, (long)linked.Points) + automaticPositive;
-                    candidateNegative += Math.Min(0, (long)linked.Points) + automaticNegative;
-                }
-                slotPositive = Math.Max(slotPositive, candidatePositive);
-                slotNegative = Math.Min(slotNegative, candidateNegative);
-            }
-            positive += slotPositive;
-            negative += slotNegative;
-        }
-        var score = (long)_researchScores[^1];
-        return positive <= int.MaxValue - score && negative >= int.MinValue - score;
-    }
-
-    bool ICampaignArcResearch.DiaryCapacityFits(IReadOnlyList<IReadOnlySet<string>> possibleGrantSlots)
-    {
-        var automatic = (long)_content.RuntimeRules.Research.Rules.Count(entry => entry.Value.Cost == 0);
-        long additions = 0;
-        foreach (var slot in possibleGrantSlots)
-        {
-            long slotAdditions = 0;
-            foreach (var id in slot)
-            {
-                var rule = _content.RuntimeRules.Research.GetRequiredValue(id);
-                slotAdditions = Math.Max(slotAdditions, automatic * (rule.Lookup.Length == 0 ? 1 : 2));
-            }
-            additions += slotAdditions;
-        }
-        return ResearchDiaryCapacityFits(additions);
-    }
-
-    IReadOnlySet<string> ICampaignResearchPreflight.GuaranteedResearchAfterDailyProgress()
-    {
-        var rules = _content.RuntimeRules.Research;
-        var finishing = FinishingResearchTopics();
-        if (finishing.Count == 0) return _completedResearch;
-
-        var possible = DailyResearchPossibilities(finishing);
-        var possiblyDisabled = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var id in possible)
-            if (rules.TryGet(id, out var handle)) possiblyDisabled.UnionWith(rules[handle].Value.Disables);
-
-        var guaranteed = new HashSet<string>(_completedResearch, StringComparer.Ordinal);
-        foreach (var id in finishing)
-        {
-            AddGuaranteed(id);
-            AddGuaranteed(rules.GetRequiredValue(id).Lookup);
-        }
-        guaranteed.ExceptWith(possiblyDisabled);
-        return guaranteed;
-
-        void AddGuaranteed(string id)
-        {
-            // Repeatable research is not marked discovered, and disabled topics are ignored.
-            // Re-enabling and random/automatic discoveries can only add uncertain outcomes;
-            // they must not authorize an otherwise unavailable event payload tick.
-            if (rules.TryGet(id, out var handle) && !rules[handle].Value.Repeatable &&
-                _researchRuleStatus.GetValueOrDefault(id) != 2)
-                guaranteed.Add(id);
-        }
-    }
-
-    IReadOnlySet<string> ICampaignResearchPreflight.PossibleResearchAfterDailyProgress()
-    {
-        var finishing = FinishingResearchTopics();
-        if (finishing.Count == 0) return _completedResearch;
-        var possible = DailyResearchPossibilities(finishing);
-        possible.UnionWith(_completedResearch);
-        return possible;
-    }
-
-    private HashSet<string> FinishingResearchTopics()
-    {
-        var finishing = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var owner in _bases)
-            foreach (var project in owner.Research)
-                if ((long)project.Spent + project.Assigned >= project.Cost)
-                    finishing.Add(_content.RuntimeRules.Research.GetExternalId(project.Rule));
-        return finishing;
-    }
-
-    private HashSet<string> DailyResearchPossibilities(IReadOnlySet<string> finishing)
-    {
-        var rules = _content.RuntimeRules.Research;
-        // CompleteResearch applies a possible free topic and its lookup before the primary
-        // topic and its lookup. AddFinishedResearch can also discover zero-cost topics.
-        // Include all such possible disablers without choosing rewards or consuming RNG.
-        var possible = new HashSet<string>(finishing, StringComparer.Ordinal);
-        foreach (var id in finishing)
-        {
-            var rule = rules.GetRequiredValue(id);
-            possible.UnionWith(rule.GetOneFree);
-            foreach (var group in rule.GetOneFreeProtected) possible.UnionWith(group.Topics);
-        }
-        var topics = possible.ToArray();
-        foreach (var id in topics)
-            if (rules.TryGet(id, out var handle) && rules[handle].Value.Lookup.Length != 0)
-                possible.Add(rules[handle].Value.Lookup);
-        foreach (var entry in rules.Rules)
-            if (entry.Value.Cost == 0) possible.Add(entry.Id);
-        return possible;
     }
 
     private void ScheduleStrategicEvent(string ruleId, string source, TimeEffects effects)
@@ -300,20 +136,22 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             if (HoldsResearchItem(rule))
             {
                 if (rule.NeededItem is null || !_content.RuntimeRules.Items.TryGet(rule.NeededItem, out var item) ||
-                    owner.Items.GetValueOrDefault(item) <= 0) return Blocked("Required research item is unavailable.");
+                    owner.Items.GetValueOrDefault(item) == 0) return Blocked("Required research item is unavailable.");
                 heldItem = item;
             }
             // ResearchInfoState: cost * RNG(50, 150) / 100, at least 1 for positive costs.
             var cost = (long)rule.Cost * _random.NextInclusive(50, 150) / 100;
             if (rule.Cost > 0) cost = Math.Max(1, cost);
             if (cost > int.MaxValue) return Blocked("Research cost exceeds the supported range.");
-            if (heldItem is { } held) ChangeStock(owner.Items, held, -1);
-            owner.Research.Add(new(handle, 0, 0, (int)cost));
+            // A stock below 0 is enough for the reference, and its entry is gone then.
+            if (heldItem is { } held) TakeFromStores(owner, held, 1);
+            // A negative cost ends the project on the next day, as one of 0 does.
+            owner.Research.Add(new(handle, 0, 0, (int)Math.Max(0, cost)));
             index = owner.Research.Count - 1;
         }
         var current = owner.Research[index];
         if (!TryReassignProjectStaff(command.AssignedScientists, current.Assigned, owner.Scientists,
-            FreeLaboratories(owner) + (long)current.Assigned, out var remainingScientists))
+            FreeLaboratories(owner) + current.Assigned, out var remainingScientists))
             return Blocked("STR_NOT_ENOUGH_LAB_SPACE");
         owner.Scientists = remainingScientists;
         owner.Research[index] = current with { Assigned = command.AssignedScientists };
@@ -345,9 +183,15 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             var project = owner.Productions[index];
             var refundAccounting = default(AccountingState);
             if (rule.Refund && !TryStageAccounting(rule.Cost, out refundAccounting))
-                return Blocked(ForecastLimits.ProductionAccountingRange);
+                return Blocked(StrategicLimitReasons.ProductionAccountingRange);
+            if (rule.Refund)
+            {
+                var stock = new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items);
+                if (PlanRefusal("the refund of a production", () => RefundProductionUnit(stock, rule)) is { } refundReason) return Blocked(refundReason);
+                ReplaceStock(owner, stock);
+                PublishAccounting(refundAccounting);
+            }
             owner.Engineers = checked(owner.Engineers + project.Assigned);
-            if (rule.Refund) RefundProductionUnit(owner, rule, refundAccounting);
             owner.Productions.RemoveAt(index);
             return new([new CampaignProductionChanged(owner.Id, command.RuleId, index, 0, project.Amount, true)]);
         }
@@ -367,7 +211,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             return Blocked("Production amount cannot be less than completed units.");
         // ManufactureInfoState::moreEngineer starts counting the required space once staff is assigned.
         var occupiesSpace = command.AssignedEngineers > 0 || current.Spent > 0;
-        var workshopCapacity = AvailableWorkshops(owner) - (long)UsedWorkshopSpace(owner, isNew ? -1 : index) -
+        var workshopCapacity = AvailableWorkshops(owner) - UsedWorkshopSpace(owner, isNew ? -1 : index) -
             (occupiesSpace ? rule.Space : 0);
         if (!TryReassignProjectStaff(command.AssignedEngineers, current.Assigned, owner.Engineers,
             workshopCapacity, out var remainingEngineers))
@@ -378,7 +222,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             if (command.Infinite) return Blocked("Craft production cannot be infinite.");
             var hangarType = _content.RuntimeRules.Crafts[craft].Value.HangarType;
             if (nextAmount > current.Amount && nextAmount - (long)current.Amount >
-                AvailableHangars(owner, hangarType) - (long)UsedHangars(owner, hangarType))
+                AvailableHangars(owner, hangarType) - UsedHangars(owner, hangarType))
                 return Blocked("STR_NO_FREE_HANGARS_FOR_CRAFT_PRODUCTION");
         }
         if (command.Sell && !current.Sell && !CanAutoSell(rule))
@@ -420,8 +264,8 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                     (owner.Productions.Any(project => _content.RuntimeRules.Manufacture.GetExternalId(project.Rule) == rule.Id)
                         ? "Production is already in progress." : null)))
                 .ToArray();
-            return new(owner.Scientists, FreeLaboratories(owner), owner.Engineers,
-                Math.Max(0, AvailableWorkshops(owner) - UsedWorkshopSpace(owner)),
+            return new(owner.Scientists, Shown(FreeLaboratories(owner)), owner.Engineers,
+                Shown(Math.Max(0, AvailableWorkshops(owner) - UsedWorkshopSpace(owner))),
                 Array.AsReadOnly(research),
                 Array.AsReadOnly(owner.Research.Select(project =>
                 {
@@ -446,7 +290,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         if (CoreResearchUnavailable(id, rule, options, unlocked) is { } coreReason) return coreReason;
         if (owner.Research.Any(project => project.Rule == handle)) return "Research is already active.";
         if (!WeightsFit(rule.Events, static entry => entry.Value))
-            return ForecastLimits.StrategicEventWeightsRange;
+            return StrategicLimitReasons.StrategicEventWeightsRange;
         if (rule.NeedItem && (rule.NeededItem is null || !_content.RuntimeRules.Items.TryGet(rule.NeededItem, out var item) ||
             owner.Items.GetValueOrDefault(item) == 0)) return "Required research item is unavailable.";
         return HasFunctions(owner, rule.RequiredBaseFunctions) ? null : "Required base functions are unavailable.";
@@ -463,13 +307,16 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         return ProductionRuleInvalid(rule);
     }
 
-    /// <summary>Rule defects that would make hourly progression throw; shared by start and time preflight.</summary>
+    /// <summary>
+    /// The defects of a rule by which no production of it starts. A project that a save holds was never asked: its tick checks
+    /// each value where it uses it (ADR 0058).
+    /// </summary>
     private string? ProductionRuleInvalid(RuntimeManufactureRule rule)
     {
         if (rule.Time < 0 || rule.Space < 0 || rule.Cost < 0 ||
             rule.RequiredMaterials.Any(material => material.Quantity < 0) ||
             rule.ProducedMaterials.Any(material => material.Quantity < 0))
-            return "Production rule contains an unsupported negative value.";
+            return ProductionNegativeReason;
         if (rule.RequiredMaterials.Any(material => material.Item is null && material.Craft is null) ||
             rule.ProducedMaterials.Any(material => material.Item is null && material.Craft is null))
             return "Production references an unresolved item or craft.";
@@ -478,146 +325,16 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             return "Production references an unresolved person type.";
         if (!WeightsFit(rule.RandomProducedItems, static entry => unchecked((ulong)entry.Weight),
                 requirePositive: rule.RandomProducedItems.Count != 0))
-            return ForecastLimits.RandomProductionWeightsRange;
+            return StrategicLimitReasons.RandomProductionWeightsRange;
         if (rule.RandomProducedItems.SelectMany(set => set.Items).Any(pair =>
             pair.Value < 0 || !_content.RuntimeRules.Items.TryGet(pair.Key, out _)))
             return "Random production references an invalid item quantity or ID.";
         if (!WeightsFit(rule.Events, static entry => entry.Value))
-            return ForecastLimits.StrategicEventWeightsRange;
+            return StrategicLimitReasons.StrategicEventWeightsRange;
         return null;
     }
 
-    /// <summary>Set by the preflight when a production that sells its output may complete a unit whose item has a price script.</summary>
-    private bool _productionPriceScripts;
-
-    private const string ProductionPriceScriptsReason = "Production price scripts are not proven by a forecast.";
-
-    private string? PreflightResearchProduction(CampaignTimeTrigger highest)
-    {
-        _productionPriceScripts = false;
-        long work = 0;
-        var reason = PreflightResearchProduction(highest, ref work, exactDailyScores: false, out var dailyScoresReserved);
-        if (highest < CampaignTimeTrigger.OneDay || !dailyScoresReserved ||
-            reason != ForecastLimits.ResearchAndProductionScoresRange) return reason;
-        // Retry only a later production score refusal. The guaranteed daily
-        // final interval may provide headroom, after all ordered prefixes fit.
-        // Both attempts share one work budget; optional production never credits it.
-        return PreflightResearchProduction(highest, ref work, exactDailyScores: true, out _);
-    }
-
-    private string? PreflightResearchProduction(CampaignTimeTrigger highest, ref long work, bool exactDailyScores, out bool dailyScoresReserved)
-    {
-        dailyScoresReserved = false;
-        var scoreCapacity = new ResearchScoreCapacity(_researchScores[^1]);
-        if (highest >= CampaignTimeTrigger.OneDay)
-        {
-            // Any topic can complete through free or lookup discoveries, so all research events are checked.
-            // Content is immutable for the campaign lifetime, so the scan result is cached.
-            _researchEventWeightsFit ??= _content.RuntimeRules.Research.Rules.All(rule =>
-                WeightsFit(rule.Value.Events, static entry => entry.Value));
-            if (_researchEventWeightsFit == false)
-                return ForecastLimits.StrategicEventWeightsRange;
-            foreach (var owner in _bases)
-                foreach (var project in owner.Research)
-                    if ((long)project.Spent + project.Assigned > int.MaxValue)
-                        return "Research progress exceeds the supported range.";
-            var scoreReason = exactDailyScores ? ReserveExactDailyResearchScores(ref scoreCapacity, ref work, advanceGuaranteed: true) :
-                ReserveDailyResearchScores(ref scoreCapacity, ref work);
-            if (scoreReason is not null) return scoreReason;
-            dailyScoresReserved = true;
-            if (PreflightDailyResearchDiary(ref work) is { } diaryReason) return diaryReason;
-            if (PreflightResearchRecovery(ref work) is { } recoveryReason) return recoveryReason;
-            if (PreflightDailyResearchCounters(ref work) is { } counterReason) return counterReason;
-        }
-        if (highest >= CampaignTimeTrigger.OneHour)
-        {
-            var accountingCapacity = new ProductionAccountingCapacity(_funds[^1], _incomes[^1], _expenditures[^1]);
-            long possibleTransfers = 0;
-            long possibleSoldiers = 0;
-            Dictionary<RuleHandle<CraftRuleFamily>, long>? possibleCrafts = null;
-            var personnelBirths = false;
-            foreach (var owner in _bases)
-            {
-                foreach (var production in owner.Productions)
-                {
-                    if ((long)production.Spent + production.Assigned > int.MaxValue)
-                        return ForecastLimits.ProductionProgressRange;
-                    // Restored saves can carry projects that were never validated by a start command.
-                    var manufacture = _content.RuntimeRules.Manufacture[production.Rule].Value;
-                    if (ProductionRuleInvalid(manufacture) is { } invalidReason) return invalidReason;
-                }
-                if (ForecastProductionAssignments(owner, highest, out var assignments, ref work) is { } staffingReason)
-                    return staffingReason;
-                long possiblePersonnel = 0;
-                for (var index = 0; index < owner.Productions.Count; index++)
-                {
-                    var production = owner.Productions[index];
-                    var manufacture = _content.RuntimeRules.Manufacture[production.Rule].Value;
-                    var units = ProductionProgress.Requested(manufacture.Time, production.Spent, assignments[index], production.Amount, production.Infinite);
-                    if (units == 0) continue;
-                    if (PossibleProductionTransfers(manufacture, production.Sell, units, ref work, out var transferCount) is { } transferReason) return transferReason;
-                    possibleTransfers += transferCount;
-                    foreach (var material in manufacture.ProducedMaterials)
-                        if (material.Craft is { } craft)
-                        {
-                            possibleCrafts ??= [];
-                            possibleCrafts[craft] = possibleCrafts.GetValueOrDefault(craft) + units * (long)material.Quantity;
-                            if (ProducedCraftServiceReason(owner, craft) is { } craftReason) return craftReason;
-                        }
-                    if (manufacture.SpawnedPersonType.Length != 0)
-                    {
-                        personnelBirths = true;
-                        possiblePersonnel += units;
-                        if (manufacture.SpawnedPersonType is not "STR_SCIENTIST" and not "STR_ENGINEER")
-                        {
-                            if (ProducedSoldierReason(manufacture, units, ref work) is { } soldierReason) return soldierReason;
-                            possibleSoldiers += units;
-                        }
-                    }
-                    if (!scoreCapacity.Reserve(manufacture.Points, manufacture.Points, units))
-                        return ForecastLimits.ResearchAndProductionScoresRange;
-                    if (ReserveProductionHistory(production, manufacture, units, ref work) is { } historyReason) return historyReason;
-                    var starts = units - (!production.Infinite && ProductionProgress.Produced(manufacture.Time,
-                        production.Spent + assignments[index], production.Amount) >= production.Amount ? 1 : 0);
-                    if (!accountingCapacity.Reserve(-manufacture.Cost, -manufacture.Cost, starts))
-                        return ForecastLimits.ProductionAccountingRange;
-                    if (!production.Sell) continue;
-                    foreach (var material in manufacture.ProducedMaterials)
-                    {
-                        if (++work > ForecastLimits.Work) return ForecastLimits.ProductionAccountingWork;
-                        if (material.Item is not { } item) continue;
-                        var rule = _content.RuntimeRules.Items[item].Value;
-                        // A price script is not forecast: the tick is marked and runs on a shadow (S13).
-                        if (PriceInvocationFor(material.Id, rule, false) is not null)
-                        {
-                            _productionPriceScripts = true;
-                            continue;
-                        }
-                        var price = ItemPrice(material.Id, rule, false, out _);
-                        var value = (long)price * material.Quantity;
-                        if (!accountingCapacity.Reserve(value, value, units))
-                            return ForecastLimits.ProductionAccountingRange;
-                    }
-                }
-                if (possiblePersonnel != 0 && UsedQuartersWide(owner) + possiblePersonnel > int.MaxValue)
-                    return "Production personnel exceed the supported population range.";
-            }
-            if (personnelBirths && ProductionPersonnelTransferCapacity(possibleTransfers, highest, ref work) is { } personnelReason) return personnelReason;
-            if (possibleSoldiers != 0 && ProductionSoldierCapacity(possibleSoldiers, possibleTransfers, possibleCrafts, highest, ref work) is { } soldierCapacityReason)
-                return soldierCapacityReason;
-            if (possibleCrafts is not null)
-            {
-                if (ProductionCraftCapacity(possibleCrafts, possibleSoldiers, highest, ref work) is { } craftReason) return craftReason;
-                if (!personnelBirths && ProductionPersonnelTransferCapacity(possibleTransfers, highest, ref work) is { } arrivalReason)
-                    return arrivalReason.Replace("personnel", "craft", StringComparison.Ordinal);
-            }
-            // Item arrivals are numbered too: the tick that cannot number them is refused here, not found out by the execution.
-            else if (!personnelBirths && possibleTransfers != 0
-                && ItemArrivalIdentityReason(possibleTransfers, highest, ref work) is { } itemReason)
-                return itemReason;
-        }
-        return null;
-    }
+    private const string ProductionNegativeReason = "Production rule contains an unsupported negative value.";
 
     private void AdvanceResearchDaily(BaseState owner, TimeEffects effects)
     {
@@ -773,7 +490,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         if (rule.SpawnedEvent.Length != 0)
             ScheduleStrategicEvent(rule.SpawnedEvent, source, effects);
         var selectedEvent = SelectWeighted(rule.Events, static entry => entry.Value,
-            ForecastLimits.StrategicEventWeightsRange);
+            StrategicLimitReasons.StrategicEventWeightsRange);
         if (selectedEvent.HasValue)
             ScheduleStrategicEvent(selectedEvent.Value.Key, source, effects);
         if (!HasRemainingResearchReward(rule) && !HasProtectedUnlock(rule))
@@ -808,7 +525,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                 {
                     var additional = checked((int)ProductionProgress.FallbackAdditional(production.Spent,
                         production.Assigned, _content.RuntimeRules.Manufacture[production.Rule].Value.Space,
-                        owner.Engineers, AvailableWorkshops(owner) - (long)UsedWorkshopSpace(owner)));
+                        owner.Engineers, AvailableWorkshops(owner) - UsedWorkshopSpace(owner)));
                     if (additional > 0)
                     {
                         production = production with { Assigned = checked(production.Assigned + additional) };
@@ -859,30 +576,36 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
     {
         // RuleManufacture::haveEnoughMoneyForOneMoreUnit: free units start even with negative funds.
         if (rule.Cost > 0 && _funds[^1] < rule.Cost) return "STR_NOT_ENOUGH_MONEY";
-        if (!TryStageAccounting(-rule.Cost, out var accounting))
-            return ForecastLimits.ProductionAccountingRange;
         if (rule.SpawnedPersonType.Length != 0 && checkLivingSpace)
         {
             var available = AvailableQuarters(owner);
             var used = UsedQuarters(owner);
             if (initial ? available <= used : available < used) return "STR_NOT_ENOUGH_LIVING_SPACE";
         }
-        if (!TryPlanProductionMaterials(owner, rule, out var materialPlan, out var materialReason))
+        // The start of a project asked ProductionRuleInvalid; a saved one meets its rule's values here. That each material exists the content's load proves.
+        if (rule.RequiredMaterials.Any(material => material.Quantity < 0)) throw new UnsupportedTickException(ProductionNegativeReason);
+        if (!TryPlanProductionMaterials(owner.Items, owner.Crafts, rule, out var materialPlan, out var materialReason))
             return materialReason;
+        // A command answers with the reason; in a tick it is no reason of the project's to stop for.
+        if (!TryStageAccounting(-(long)rule.Cost, out var accounting))
+            return effects is null ? StrategicLimitReasons.ProductionAccountingRange : throw new UnsupportedTickException(StrategicLimitReasons.ProductionAccountingRange);
         if (materialPlan.Any(material => material.Craft is not null))
         {
             var craftTargets = materialPlan.Where(material => material.Craft is not null)
                 .Select(material => (material.Id, material.Craft!.Id)).ToArray();
             if (_handlers.Operation<World.ICampaignCraftRemoval>().PlanReason(craftTargets) is { } removalReason)
-                return removalReason;
+                return effects is null ? removalReason : throw new UnsupportedTickException(removalReason);
+            // What the craft held goes to the stores, which may not have the room: a command asks before the first change.
+            var stock = new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items);
+            if (effects is not null) TakeProductionMaterials(stock, materialPlan);
+            else if (PlanRefusal("the start of a production", () => TakeProductionMaterials(stock, materialPlan)) is { } stockReason) return stockReason;
+            ReplaceStock(owner, stock);
         }
+        else TakeProductionMaterials(owner.Items, materialPlan);
         foreach (var material in materialPlan)
         {
-            if (material.Item is { } item) ChangeStock(owner.Items, item, -material.Quantity);
-            else if (material.Craft is { } removed)
+            if (material.Craft is { } removed)
             {
-                foreach (var unloaded in CraftLogistics.UnloadedItems(removed.Logistics, _content.RuntimeRules))
-                    ChangeStock(owner.Items, _content.RuntimeRules.Items.GetRequired(unloaded.Key), unloaded.Value);
                 owner.Crafts.Remove(removed);
                 _handlers.Operation<World.ICampaignCraftRemoval>().Removed(material.Id, removed.Id, effects);
                 foreach (var soldier in owner.Soldiers.Where(s => s.Personal is { } personal &&
@@ -900,11 +623,13 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         return null;
     }
 
-    private static bool TryPlanProductionMaterials(
-        BaseState owner, RuntimeManufactureRule rule,
-        out IReadOnlyList<ProductionMaterialConsumption> plan, out string reason)
+    private void TakeProductionMaterials(Dictionary<RuleHandle<ItemRuleFamily>, int> stock, IReadOnlyList<ProductionMaterialConsumption> plan)
     {
-        return TryPlanProductionMaterials(owner.Items, owner.Crafts, rule, out plan, out reason);
+        foreach (var material in plan)
+            if (material.Item is { } item) ChangeStock(stock, item, -material.Quantity);
+            else if (material.Craft is { } craft)
+                foreach (var unloaded in CraftLogistics.UnloadedItems(craft.Logistics, _content.RuntimeRules))
+                    ChangeStock(stock, _content.RuntimeRules.Items.GetRequired(unloaded.Key), unloaded.Value);
     }
 
     private static bool TryPlanProductionMaterials(
@@ -947,12 +672,10 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         return true;
     }
 
-    private void RefundProductionUnit(
-        BaseState owner, RuntimeManufactureRule rule, AccountingState accounting)
+    private static void RefundProductionUnit(Dictionary<RuleHandle<ItemRuleFamily>, int> stock, RuntimeManufactureRule rule)
     {
         foreach (var material in rule.RequiredMaterials)
-            if (material.Item is { } item) ChangeStock(owner.Items, item, material.Quantity);
-        PublishAccounting(accounting);
+            if (material.Item is { } item) ChangeStock(stock, item, material.Quantity);
     }
 
     private void CompleteProductionUnit(BaseState owner, ProductionState production, TimeEffects effects)
@@ -969,7 +692,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                     // Native setFunds runs separately for every item: mixed signs
                     // must retain both income and expenditure, even when net funds do not change.
                     if (!TryStageAccounting(checked((long)price * material.Quantity), saleAccounting, out var next))
-                        throw new InvalidDataException(ForecastLimits.ProductionAccountingRange);
+                        throw new InvalidDataException(StrategicLimitReasons.ProductionAccountingRange);
                     saleAccounting = next;
                 }
         foreach (var material in rule.ProducedMaterials)
@@ -991,20 +714,19 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         {
             var selected = SelectWeighted(rule.RandomProducedItems,
                 static entry => unchecked((ulong)entry.Weight),
-                ForecastLimits.RandomProductionWeightsRange);
-            if (selected.HasValue)
+                StrategicLimitReasons.RandomProductionWeightsRange);
+            // RNG::generate(1, 0) divides by zero in the reference.
+            if (!selected.HasValue) throw new UnsupportedTickException(StrategicLimitReasons.RandomProductionWeightsRange);
+            foreach (var item in selected.Value.Items)
             {
-                foreach (var item in selected.Value.Items)
-                {
-                    DeliverProducedItem(owner, item.Key, item.Value, rule);
-                    production.RandomProductionInfo[item.Key] =
-                        checked(production.RandomProductionInfo.GetValueOrDefault(item.Key) + item.Value);
-                }
+                DeliverProducedItem(owner, item.Key, item.Value, rule);
+                production.RandomProductionInfo[item.Key] =
+                    checked(production.RandomProductionInfo.GetValueOrDefault(item.Key) + item.Value);
             }
         }
         ProducePerson(owner, rule);
         var selectedEvent = SelectWeighted(rule.Events, static entry => entry.Value,
-            ForecastLimits.StrategicEventWeightsRange);
+            StrategicLimitReasons.StrategicEventWeightsRange);
         if (selectedEvent.HasValue)
             ScheduleStrategicEvent(selectedEvent.Value.Key,
                 _content.RuntimeRules.Manufacture.GetExternalId(production.Rule), effects);
@@ -1081,6 +803,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         }
         else
         {
+            RequireProductionTransfers("Production item arrivals exceed the supported population limit.", 1);
             QueueTransfer(owner, transferHours, CampaignTransferKind.Item, id, quantity);
         }
     }
@@ -1089,10 +812,13 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
     {
         var id = _content.RuntimeRules.Crafts.GetExternalId(craft);
         var transferHours = rule.TransferTimes.Count < 3 ? 0 : Math.Max(0, rule.TransferTimes[2]);
+        RequireProductionPopulation("Craft production exceeds the supported population limit.", quantity,
+            static held => held.Crafts.Count, static transfer => transfer.Craft is not null);
+        if (transferHours != 0) RequireProductionTransfers("Production craft arrivals exceed the supported population limit.", quantity);
         for (var count = 0; count < quantity; count++)
         {
             var craftId = NextCraftId(id);
-            _nextIds[id] = checked(craftId + 1);
+            TakeNumber(id, craftId);
             var key = FormattableString.Invariant($"created:{Identity.Id}:craft:{id}:{craftId}");
             var logistics = ProducedCraftLogistics(owner, craft);
             var value = new CraftSnapshot(id, craftId) { PreservationKey = key, Logistics = logistics };
@@ -1105,22 +831,61 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         }
     }
 
+    private CraftLogisticsState ProducedCraftLogistics(BaseState owner, RuleHandle<CraftRuleFamily> craft)
+    {
+        var rules = _content.RuntimeRules;
+        var definition = rules.Crafts[craft].Value;
+        return CraftLogistics.Arrive(CraftLogistics.Purchase(definition, rules, owner.Longitude, owner.Latitude),
+            definition, rules, owner.Longitude, owner.Latitude);
+    }
+
+    /// <summary>A literal bound that ends the loop of a number in a rule or a save (ADR 0058).</summary>
+    private const int ProductionPopulationLimit = 100_000;
+
+    private void RequireProductionPopulation(string reason, long added, Func<BaseState, int> held, Func<TransferSnapshot, bool> arriving)
+    {
+        // The lengths of the lists bound the count, which is taken only near the limit.
+        if (added + _bases.Sum(owner => (long)held(owner) + owner.Transfers.Count) > ProductionPopulationLimit &&
+            added + _bases.Sum(owner => (long)held(owner) + owner.Transfers.Count(arriving)) > ProductionPopulationLimit)
+            throw new UnsupportedTickException(reason);
+    }
+
+    /// <summary>
+    /// The same for the transfers of all kinds under way. It is lower because the reader refuses a save of more than a million nodes,
+    /// which 100,000 transfers of items or staff are. A craft or a soldier is several times larger: a campaign with too many of them
+    /// is not written (<c>YamlWriteOptions.MaxNodes</c>), and the save before stays.
+    /// </summary>
+    private const int ProductionTransferLimit = 50_000;
+
+    private void RequireProductionTransfers(string reason, long added)
+    {
+        if (added + _bases.Sum(static owner => (long)owner.Transfers.Count) > ProductionTransferLimit) throw new UnsupportedTickException(reason);
+    }
+
     private void ProducePerson(BaseState owner, RuntimeManufactureRule rule)
     {
         if (rule.SpawnedPersonType.Length == 0) return;
-        var hours = Math.Max(1, rule.TransferTimes.Count < 2 ? 24 : rule.TransferTimes[1]);
-        if (rule.SpawnedPersonType == "STR_SCIENTIST")
-            QueueTransfer(owner, hours, CampaignTransferKind.Scientist, "", 1);
-        else if (rule.SpawnedPersonType == "STR_ENGINEER")
-            QueueTransfer(owner, hours, CampaignTransferKind.Engineer, "", 1);
-        else
+        RuntimeSoldierRule? definition = null;
+        if (rule.SpawnedPersonType is not "STR_SCIENTIST" and not "STR_ENGINEER")
         {
-            var definition = _content.RuntimeRules.Soldiers.GetRequiredValue(rule.SpawnedPersonType);
+            // Production::step makes nobody of a type that no rule defines.
+            if (!_content.RuntimeRules.Soldiers.TryGet(rule.SpawnedPersonType, out var handle)) return;
+            definition = _content.RuntimeRules.Soldiers[handle].Value;
+            RequireProductionPopulation("Soldier production exceeds the supported population limit.", 1,
+                static held => held.Soldiers.Count, static transfer => transfer.Soldier is not null);
+        }
+        RequireProductionTransfers("Production personnel arrivals exceed the supported population limit.", 1);
+        var hours = Math.Max(1, rule.TransferTimes.Count < 2 ? 24 : rule.TransferTimes[1]);
+        if (definition is not null)
+        {
             var soldier = SpawnSoldier(rule.SpawnedPersonType, definition, SelectNationality(definition, owner),
                 rule.SpawnedSoldierTemplate, rule.SpawnedPersonName);
             QueueTransfer(owner, hours, CampaignTransferKind.Soldier,
                 rule.SpawnedPersonType, 1, soldier: soldier);
         }
+        else if (rule.SpawnedPersonType == "STR_SCIENTIST")
+            QueueTransfer(owner, hours, CampaignTransferKind.Scientist, "", 1);
+        else QueueTransfer(owner, hours, CampaignTransferKind.Engineer, "", 1);
     }
 
     /// <summary>
@@ -1155,11 +920,10 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         // Loaded reference saves assign transfer IDs without a matching counter, so allocation must
         // skip every existing ID exactly like the logistics and transformation paths.
         var transferId = NextTransferId();
-        // A tick the forecast of the arrivals' identities did not prove (a marked one) is not bounded beforehand: the transfer that
-        // cannot be numbered stops it.
-        if (transferId == int.MaxValue) throw new UnsupportedTickException("Production arrivals exhaust the transfer identity range.");
-        _nextIds["oxcePortTransfer"] = transferId + 1;
-        owner.Transfers.Add(new(transferId, hours, kind, ruleId, quantity, soldier, craft)
+        // An arrival of production or research, or a crew member who leaves a lost craft: a transfer that cannot be numbered refuses the tick.
+        if (transferId == int.MaxValue) throw new UnsupportedTickException("Transfer identity range is exhausted.");
+        TakeNumber(TransferCounter, transferId);
+        owner.Transfers.Add(new(transferId, TransferHours(hours), kind, ruleId, quantity, soldier, craft)
         {
             PreservationKey = FormattableString.Invariant($"created:{Identity.Id}:transfer:{transferId}"),
         });

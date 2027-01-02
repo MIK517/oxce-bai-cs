@@ -7,7 +7,7 @@ public readonly record struct CampaignTimeProfileEntry(string Name, TimeSpan Ela
 
 /// <summary>
 /// Opt-in diagnostics for time advance: wall time per registered preflight check, per time handler
-/// and per world-simulation preflight step. It never affects gameplay and is not saved. Attach it
+/// and per step of a promoted tick. It never affects gameplay and is not saved. Attach it
 /// with <see cref="CampaignState.TimeProfile"/>; timing adds about two clock reads per phase, so
 /// compare profiled runs only with each other.
 /// </summary>
@@ -19,8 +19,14 @@ public sealed class CampaignTimeProfile
     /// <summary>Prefix of time handlers.</summary>
     public const string ApplyPrefix = "apply: ";
 
-    /// <summary>Prefix of world-simulation preflight steps, which are part of its preflight check.</summary>
-    public const string WorldPrefix = "world simulation/";
+    /// <summary>
+    /// Prefix of a promoted tick's steps (ADR 0058, "The shape of a promoted tick"): the shadow's copy, its handlers, its
+    /// validation and its adoption. The handlers that run on the shadow are also recorded under their own names, inside theirs.
+    /// </summary>
+    public const string PromotionPrefix = "promotion: ";
+
+    /// <summary>The test of a five-second tick's events (ADR 0058), which decides whether the tick is promoted.</summary>
+    public const string FiveSecondEvents = PreflightPrefix + "five-second events";
 
     private readonly Dictionary<string, int> _indexes = new(StringComparer.Ordinal);
     private readonly List<string> _names = [];
@@ -79,6 +85,12 @@ public sealed class CampaignTimeProfile
             if (profile is null) return;
             profile.Record(name, _last);
             _last = Stopwatch.GetTimestamp();
+        }
+
+        /// <summary>Leaves the time since the last mark out of every step.</summary>
+        public void Skip()
+        {
+            if (profile is not null) _last = Stopwatch.GetTimestamp();
         }
     }
 }

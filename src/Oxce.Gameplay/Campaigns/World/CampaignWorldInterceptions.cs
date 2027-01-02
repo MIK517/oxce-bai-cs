@@ -1,6 +1,7 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns.World.Interception;
 using Oxce.Mods.Rulesets.CampaignStart;
+using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns.World;
 
@@ -111,9 +112,10 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
     {
         registry.Query<ICampaignInterceptionQuery>(this);
         registry.Operation<ICampaignCraftRebase>(this);
+        registry.Operation<IFiveSecondEvents>(this);
         // GeoscapeState::think runs the clock only while every window is minimized.
         registry.Preflight(CampaignPreflightOrder.Interceptions, "interceptions",
-            (_, _) => _interceptions.Any(static d => !d.Minimized) ? WorldCommandReasons.InterceptionsOpen : null);
+            _ => _interceptions.Any(static d => !d.Minimized) ? WorldCommandReasons.InterceptionsOpen : null);
         RegisterInterceptionStart(registry);
         RegisterCraftLosses(registry);
         RegisterLandings(registry);
@@ -159,7 +161,7 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
         var ufoIndex = UfoIndex(ufoUniqueId);
         if (ufoIndex < 0) throw new ArgumentOutOfRangeException(nameof(ufoUniqueId));
         var number = FirstFreeInterceptionSlot();
-        var world = new InterceptionWorld(this, forecast: false, _interceptions);
+        var world = new InterceptionWorld(this, forecast: false);
         var ufo = InterceptionUfo(_ufos[ufoIndex]);
         var craft = InterceptionCraft(owner, craftIndex);
         var dogfight = new Dogfight(world, craft, ufo, ufoIsAttacking, number);
@@ -214,27 +216,29 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
         if (forecast.Reason is { } reason) return Blocked(reason);
 
         var events = new List<ICampaignEvent>();
+        var stepped = _interceptions.ToArray();
         var ended = Step(_interceptions);
         // The windows' own order; the forecast's copies kept theirs to themselves.
-        foreach (var dogfight in _interceptions) events.AddRange(dogfight.TakeActions());
-        foreach (var dogfight in _interceptions) WriteBack(dogfight);
+        foreach (var dogfight in stepped) events.AddRange(dogfight.TakeActions());
+        foreach (var dogfight in stepped) WriteBack(dogfight);
         foreach (var dogfight in ended)
         {
             var key = (InterceptionCraftKey)dogfight.Craft.Key;
             events.Add(new InterceptionEnded(dogfight.InterceptionNumber, key.BaseId, key.TypeId, key.Id, (int)dogfight.Ufo.Key));
             WriteBack(dogfight);
-            _interceptions.Remove(dogfight);
         }
         return new CampaignCommandResult(events);
     }
 
-    // GeoscapeState::handleDogfights over the given windows; returns the windows that ended.
+    // GeoscapeState::handleDogfights over the given windows; returns the windows that ended. Each leaves the list at once, so one
+    // after it that shoots their UFO down in the same step does not award its pilots.
     private List<Dogfight> Step(List<Dogfight> windows)
     {
         foreach (var dogfight in windows) dogfight.Ufo.InterceptionProcessed = false;
         var ended = new List<Dogfight>();
-        foreach (var dogfight in windows)
+        for (var index = 0; index < windows.Count;)
         {
+            var dogfight = windows[index];
             if (dogfight.Minimized)
             {
                 if (dogfight.WaitForPoly && InsideLand(dogfight.Ufo))
@@ -249,7 +253,13 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
                 }
             }
             dogfight.Think();
-            if (dogfight.Ended) ended.Add(dogfight);
+            if (!dogfight.Ended)
+            {
+                index++;
+                continue;
+            }
+            ended.Add(dogfight);
+            windows.RemoveAt(index);
         }
         return ended;
     }
@@ -284,7 +294,9 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
         var (_, craft) = FindInterceptionCraft((InterceptionCraftKey)dogfight.Craft.Key);
         var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
         var state = craft.Logistics;
-        var ufo = _ufos[UfoIndex((int)dogfight.Ufo.Key)];
+        // No known way leads here: whatever takes a UFO off the globe closes its window too.
+        if (UfoIndex((int)dogfight.Ufo.Key) is var ufoIndex && ufoIndex < 0) return Blocked(WorldCommandReasons.NoInterception);
+        var ufo = _ufos[ufoIndex];
         if (rule.IsWaterOnly && WorldAltitudes.Index(ufo.Altitude) > rule.MaximumAltitude)
         {
             dogfight.WaitForAltitude = true;
@@ -348,17 +360,24 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
             Refresh(existing, snapshot);
             return existing;
         }
-        var ufo = CreateInterceptionUfo(snapshot);
+        var rule = campaign.Content.RuntimeRules.Ufos.GetRequiredValue(snapshot.RuleId);
+        var ufo = CreateInterceptionUfo(snapshot, rule, rule.Stats.WithBonus(UfoRaceBonus(rule, snapshot)));
         _interceptionUfos.Add(snapshot.UniqueId, ufo);
         return ufo;
     }
 
-    /// <summary>The dogfight's view of a UFO, not kept: the debriefing's retaliation reads the UFO through it.</summary>
-    private DogfightUfo CreateInterceptionUfo(UfoSnapshot snapshot)
+    /// <summary>
+    /// The view of a UFO that was lost on the ground, not kept: the debriefing's retaliation reads the UFO through it, but none of its
+    /// numbers, so the race's bonus, whose sum may pass the range, is left out.
+    /// </summary>
+    private DogfightUfo LostUfo(UfoSnapshot snapshot)
     {
-        var rules = campaign.Content.RuntimeRules;
-        var rule = rules.Ufos.GetRequiredValue(snapshot.RuleId);
-        var stats = rule.Stats.WithBonus(UfoRaceBonus(rule, snapshot));
+        var rule = campaign.Content.RuntimeRules.Ufos.GetRequiredValue(snapshot.RuleId);
+        return CreateInterceptionUfo(snapshot, rule, rule.Stats);
+    }
+
+    private DogfightUfo CreateInterceptionUfo(UfoSnapshot snapshot, RuntimeUfoRule rule, RuntimeUfoStats stats)
+    {
         var ufo = new DogfightUfo
         {
             Key = snapshot.UniqueId,
@@ -491,27 +510,10 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
         return (result, ids);
     }
 
-    // Soldier::getStatsWithSoldierBonusesOnly: current statistics plus transformation and commendation bonuses.
     private DogfightPilot PilotStats(SoldierPersonalState personal)
     {
-        var rules = campaign.Content.RuntimeRules;
-        var bonuses = new HashSet<Oxce.Mods.Rulesets.Runtime.RuleHandle<Oxce.Mods.Rulesets.Runtime.SoldierBonusRuleFamily>>();
-        foreach (var id in personal.TransformationBonuses.Keys)
-            if (rules.SoldierBonuses.TryGet(id, out var handle)) bonuses.Add(handle);
-        foreach (var commendation in personal.Commendations)
-        {
-            if (!rules.Commendations.TryGet(commendation.RuleId, out var commendationHandle)) continue;
-            var types = rules.Commendations[commendationHandle].Value.SoldierBonusTypes;
-            if (types.Count != 0 && rules.SoldierBonuses.TryGet(types[Math.Clamp(commendation.DecorationLevel, 0, types.Count - 1)], out var bonus))
-                bonuses.Add(bonus);
-        }
-        int Stat(string key)
-        {
-            short value = personal.CurrentStats.GetValueOrDefault(key);
-            foreach (var bonus in bonuses) value = unchecked((short)(value + rules.SoldierBonuses[bonus].Value.Stats.GetValueOrDefault(key)));
-            return value;
-        }
-        return new DogfightPilot(Stat("firing"), Stat("reactions"), Stat("bravery"));
+        var stats = CampaignState.StatsWithSoldierBonusesOnly(personal, campaign.Content.RuntimeRules);
+        return new DogfightPilot(stats["firing"], stats["reactions"], stats["bravery"]);
     }
 
     private int CraftMaximumAltitude(DogfightCraft craft)

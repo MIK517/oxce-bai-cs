@@ -3,8 +3,7 @@
 A reason sentence is a string literal (plain or interpolated, outside comments) of at least twelve characters that
 contains a space and ends with a period, in src/Oxce.Gameplay, src/Oxce.Savegames or src/Oxce.Extensions. Each is put
 in one class by the first matching pattern; OVERRIDES holds the hand-reviewed exceptions. A sentence no pattern and no
-override places is an error (there is no fallback class), and so is a mark without a decision. NOT_REASONS lists the
-sentences that are not refusals. Run with --check to verify that the committed inventory is current.
+override places is an error (there is no fallback class). NOT_REASONS lists the sentences that are not refusals. Run with --check to verify that the committed inventory is current.
 """
 import io
 import os
@@ -21,12 +20,12 @@ CLASSES = [
      r'is open|are open|pending|stop the clock|stops the clock|campaign has ended|until it is|answered|still running|has paused time|halted until|'
      r'turn is running'),
     ('invariant', 'Internal consistency checks (a stage, provider, recomputation or registration the code itself guarantees)',
-     r'not preflighted|changed after|shadow|more than one|could not compile|disagreed|lost ufos|not reserved|did not stop|'
-     r'differs from|failed after|lost its preflighted|was not|^random source returned|registered twice|ordering must be explicit|'
+     r'has no handler|changed after|shadow|more than one|could not compile|disagreed|lost ufos|not reserved|did not stop|'
+     r'differs from|failed after|lost its candidates|was not|^random source returned|registered twice|ordering must be explicit|'
      r'runs? once|has not run|does not end|do not come to rest|did not produce|exact concrete type|published through interfaces|'
-     r'interface registration|needs a later level|opened twice|has no refusal of its own|^the action (has no actor|is not a shot)|'
+     r'interface registration|opened twice|has no refusal of its own|^the action (has no actor|is not a shot)|'
      r'^a (melee|psi) attack|names no weapon|reported as not placed|is not in the content|from a session event callback'),
-    ('bound', 'Port work and range bounds (deterministic execution limits on work, identities and values the reference leaves unbounded; forecast work budgets are marks)',
+    ('bound', 'Port work and range bounds (deterministic execution limits on work, identities and values the reference leaves unbounded)',
      r'work limit|exceed|supported range|exhaust|outside the supported|reaches the reference|out of range|outside its range|'
      r'overflow|too many|more soldiers than supported|population limit'),
     ('action', 'Player command refusals the reference also makes (its states disable or refuse the action; the session\'s refusals of a battle with no player unit)',
@@ -45,9 +44,6 @@ CLASSES = [
      r'does not control unit|^the destination|^the landing target|^the ufo contact|^the interception does|^that (base|landing)|'
      r'^a craft cannot|not a clock speed|comes from a player|^order contains|^a wing needs|^a sale quantity|not available for this base type|'
      r'craft production cannot be infinite'),
-    ('mark', 'Marks: a tick the forecasts cannot prove, or whose forecast exhausts its work budget (ADR 0048), runs on a shadow copy and is adopted (ADR 0035, "Promotion"); what the shadow cannot run is a decided refusal of ADR 0045',
-     r'forecast|ambiguous|shares|may reuse|unsupported|not supported|requires? world simulation|simulation is unavailable|latitude domain|'
-     r'namespace|alternatives|guaranteed|bounded|compiler-owned|dormant ufo|reference the same|unavailable world transition|repair|require'),
     # No fallback: a sentence no pattern and no override places is an error (audit ST4). The families below are content and save
     # checks by their words; anything else is an override.
     ('input', 'Invalid content or save input (the reference throws, crashes or misbehaves; ADR 0036 and earlier decision records hold the choices)',
@@ -72,6 +68,7 @@ OVERRIDES = {
     'Production queue was not found.': 'action',
     # A soldier with no corpse is no candidate of the transformation screen (Soldier::isEligibleForTransformation): a player command and content reach it (S18 audit 2).
     'Soldier corpse was not recovered.': 'action',
+    "The soldier's craft is out.": 'action',
     # S18b (ADR 0045): the reference lists an airborne craft only with the option and the fuel, so a transfer of one without it is a player refusal; a craft with no positive maximum speed divides by zero in Craft::getFuelLimit.
     'Airborne craft cannot be transferred.': 'action',
     'Craft fuel limit is undefined without a positive maximum speed.': 'input',
@@ -85,16 +82,18 @@ OVERRIDES = {
     "Alien base upgrades can collide with another world target's marker identity.": 'input',
     'Alien base generation requires a valid mission objective, operation and first wave.': 'input',
     'Alien base hunting requires a valid mission and first wave.': 'input',
-    'Alien base hunting source identity is ambiguous.': 'input',
     'Alien base self-destruction cannot resolve an ambiguous marker identity.': 'input',
     "A transferred craft follows the alien base, which a reference save cannot hold.": 'input',
     "The retaliation assault trajectory starts on the ground, where the reference sets no ground timer.": 'input',
     # Decided refusal of S16d (ADR 0045): a UFO that follows a site with no original waypoint is a use after free in the reference.
     "A despawning mission site has a UFO follower with no original waypoint to return to.": 'input',
-    # S16e (ADR 0045): a source area past a second pole leaves the latitude domain in Target::setLatitude (one fold only).
-    "New base hunting's source region runs past a second pole or outside the coordinate range.": 'input',
-    # S16d (ADR 0045): a hunting mission with no waves indexes past the end of the reference's wave list.
-    "New base objective hunting names a mission with no waves.": 'input',
+    # S16e (ADR 0045): an area past a second pole leaves the latitude domain in Target::setLatitude (one fold only).
+    'A mission area can generate an invalid UFO waypoint.': 'input',
+    'A mission area can generate an invalid alien base position.': 'input',
+    # AlienMission::ufoLifting asserts on such a UFO (ADR 0045).
+    'The UFO of an expiring mission site already flies or is destroyed.': 'input',
+    # A wave that the reference reads without what it needs, or that no save could hold (CampaignWorld.OrdinaryUfoWaveRun).
+    'Alien mission wave spawning requires world simulation.': 'input',
     # Decided refusals of S16b (ADR 0045, "Shared identity counters"): an allocation that would give two UFOs, missions, sites or bases one identity the reference resolves by first match.
     'A new alien mission id {id} is already held by another mission.': 'input',
     'A new alien mission id is already held by another mission.': 'input',
@@ -104,6 +103,8 @@ OVERRIDES = {
     "The starting base's location is no place on the globe.": 'input',
     "The save's header has a turn and no mission.": 'input',
     'Unsupported stock kind.': 'invariant',
+    # The setter of a switch for tests (ADR 0058).
+    'Ticks are promoted from ten minutes, from five seconds or never.': 'invariant',
     # Restore-only checks of a loaded battle save, wrapped as "Battle save is corrupted: ..." (Phase 7 branch 2 audit).
     'Battle item ID {highest} leaves no ID for the next item.': 'input',
     'Battle item ID {item.Id} is saved twice.': 'input',
@@ -148,17 +149,13 @@ OVERRIDES = {
     'A world mission requires at least one alien race.': 'input',
     'A world mission requires at least one region.': 'input',
     'Multiple mission sites reference the same dormant UFO.': 'input',
-    'Undelivered transfer arrival requires positive remaining hours.': 'input',
     'Initial world entry requires a valid UFO mission and trajectory.': 'input',
     'UFO hunting or escort state requires a valid original waypoint.': 'input',
     'UFO base detection requires a valid mission link.': 'input',
-    'UFO forecast requires a mission link.': 'input',
     'Craft logistics state is required for sale or transfer.': 'input',
     'Soldier personal state is required for transfer or dismissal.': 'input',
-    'Soldier arrival requires complete personal state.': 'input',
     'UFO dispatch requires its stable unique identity.': 'input',
     "Unsupported campaign command '{command.GetType().Name}'.": 'invariant',
-    'Guaranteed score bounds are inconsistent.': 'invariant',
     'A globe target reference has an unsupported kind.': 'invariant',
     'A {what} has an unsupported kind.': 'invariant',
     'Transfer destination is required.': 'action',
@@ -172,14 +169,13 @@ OVERRIDES = {
     'Arc research requires a headquarters base.': 'input',
     'Strategic script listing requires a nonempty timeline.': 'input',
     'Monthly world accounting requires a known soldier armor rule.': 'input',
-    'Mission site UFO reactivation requires a dormant UFO.': 'input',
-    "A promoted tick's state could not be adopted.": 'invariant',
+    'The state of a promoted tick or a command could not be adopted.': 'invariant',
+    "A tick with a battle cannot be adopted.": 'invariant',
+    "The capability '{capability}' keeps state but does not register its adoption.": 'invariant',
     # Phase 7 branch 8 S14: a production rule with a negative value is content the reference reads without checking, and the
     # item flight fuel refund with no refuel rate is the division the reference does not guard (typed as invalid data).
     'Production rule contains an unsupported negative value.': 'input',
     'Item flight fuel refunds require a positive refuel rate.': 'input',
-    # A world mark's guard (branch audit X-M1): MarkUfoWave and MarkUfoMovement take only CampaignWorld.WorldMarkReasons.
-    "The mark '{reason}' is not a decided mark.": 'invariant',
     # The script catalog's lookups by the port's own parser and input names (branch 8 S1, branch audit A-L2 and A-L3): a call site
     # names a parser or input the catalog lacks, a defect of the code, not of the content.
     'The parser {parser} has no input {name}.': 'invariant',
@@ -203,14 +199,14 @@ OVERRIDES = {
     'The script host has no battle.': 'invariant',
     # The waiting site UFO's lift needs a destination and a speed the port can work out (battle-outcome-status: the port's own limit).
     'The UFO waiting on the mission site cannot take off again.': 'bound',
-    # The memorial's soldiers are offered by SoldierTransformationListState; the memorial screens are Phase 8's.
-    'A memorial soldier cannot be transformed yet.': 'phase8',
     # Command refusals: the reference's screens refuse or do not offer these, or the command names a row or slot no screen shows.
     'Funds, capacity or purchase limit leaves no available quantity.': 'action',
     'Sell or transfer enough items to bring stores within capacity.': 'action',
     'Craft vehicle capacity is full.': 'action',
-    'Removing this weapon would exceed craft capacity.': 'action',
-    'Selling mounted equipment would exceed craft capacity.': 'action',
+    'Changing this weapon would exceed craft capacity.': 'action',
+    'This craft weapon slot does not take this type of weapon.': 'action',
+    'The soldier cannot wear this armor.': 'action',
+    "The soldier's craft is out.": 'action',
     'Quantity exceeds the legal limit.': 'action',
     'The craft carries too many items.': 'action',
     'Craft weapon slot is outside its range.': 'action',
@@ -218,6 +214,11 @@ OVERRIDES = {
     'The way of moving is none of those that a player can ask for.': 'action',
     'The mod has no such inventory section.': 'action',
     'Priming and unpriming are the PrimeItem and UnprimeItem commands, not attacks.': 'action',
+    # What no campaign holds, asked alike of a load, a new campaign and a copy (ADR 0058), and the links that only the tests look at.
+    'The months passed cannot be less than -1.': 'input',
+    "The stores hold an entry of 0 of '{rules.Items.GetExternalId(pair.Key)}'.": 'input',
+    'Base {owner.Id} has a retaliation mission that is gone.': 'invariant',
+    'Mission site {site.DeploymentId} {site.Id} belongs to a UFO that is gone.': 'invariant',
     # Caller invariants: the outcome's own UFO, craft and mission, a sale the preflight measured, the save's restore order, the
     # runtime's binding table and the session's clock requests.
     'An intercepted UFO no longer exists.': 'invariant',
@@ -226,12 +227,10 @@ OVERRIDES = {
     'Sale quantity exceeds available inventory.': 'invariant',
     'Only walls keep a door frame in the save.': 'invariant',
     "The player's flags are restored part by part.": 'invariant',
-    'Rule binding {name} has no handler.': 'invariant',
     '{command.GetType().Name} is not a known clock request.': 'invariant',
     # Words of a content family on a caller invariant: reversed accounting bounds, a tile the caller took off the map, the detection
-    # catalog's own query names, the site script's own candidate list, a base defense generated without its base.
-    'Accounting bounds are reversed.': 'invariant',
-    'Score bounds are reversed.': 'invariant',
+    # catalog's own query names, a base defense generated without its base; and the site script's candidate list: a read past its
+    # end in the reference, and the debriefing's proof, which does not look for the generated mission's own areas.
     'Item tile {position} is outside the map.': 'invariant',
     'Tile {tile} is outside the map.': 'invariant',
     'The start {start} is outside the map.': 'invariant',
@@ -239,9 +238,10 @@ OVERRIDES = {
     'Unknown damage conversion query.': 'invariant',
     'Unknown detection UFO stat.': 'invariant',
     'Unknown detection caller input.': 'invariant',
-    'Unknown detection text query.': 'invariant',
-    'Site script generated a mission outside its candidate list.': 'invariant',
-    'Site script generated mission is outside its candidate list.': 'invariant',
+    'Site script generated a mission outside its candidate list that has no valid area.': 'input',
+    # The two that only the proof of a debriefing's event still refuses; the month plays them (ADR 0045).
+    'Site script generated mission is outside its candidate list.': 'bound',
+    'Mission script strategy cannot refresh an empty region distribution.': 'bound',
     'The base defense has no base to generate the map from.': 'invariant',
     # A command naming a base or a speed no screen offers, as 'Production queue was not found.' above.
     'Base {id} does not exist.': 'action',
@@ -259,7 +259,6 @@ OVERRIDES = {
     'Cannot spawn mission site, invalid spawn zone.': 'input',
     "Required arc research '{id}' does not exist.": 'input',
     "Required event '{candidate.Id}' does not exist.": 'input',
-    "Required event '{choice.Id}' does not exist.": 'input',
     "Required state for managed extension '{record.ExtensionId}' could not be restored.": 'input',
     'No starting-base template is available for {request.Difficulty}.': 'input',
     'Extension entry assembly was not found.': 'input',
@@ -267,8 +266,6 @@ OVERRIDES = {
     # Save checks of a loaded campaign (InvalidDataException): staff past the space, a value past its saved field or sequence, a live
     # count past zero, a mission deleted while a UFO or base still points to it (the reference deletes it and keeps the pointer,
     # GeoscapeState.cpp:1917-1923), a follower whose craft state the save lacks or that is not out.
-    'Assigned scientists exceed laboratory capacity.': 'input',
-    'Assigned production exceeds workshop capacity.': 'input',
     'Airborne craft fuel or takeoff state is out of range.': 'input',
     'Transfer hours would overflow.': 'input',
     'Alien base birth identity exceeds its saved sequence.': 'input',
@@ -280,20 +277,17 @@ OVERRIDES = {
     'A destroyed UFO has no live mission count to release.': 'input',
     'Alien mission cannot expire while UFOs still reference it.': 'input',
     'A non-retaliation mission cannot expire while a base links it as retaliation.': 'input',
-    'UFO site follower craft cannot change destination.': 'input',
     'Soldier refers to a craft outside its base.': 'input',
     'Transfer payload does not match its kind.': 'input',
     'A deployment request records ammo for a different number of vehicles than it carries.': 'input',
     'The deployment request records no ammo for vehicle {vehicle}, and its craft no longer carries its vehicles.': 'input',
     "The deployment request's base {request.BaseId} no longer exists.": 'input',
     "UFO trajectory '{ufo.TrajectoryId}' has no waypoint {ufo.TrajectoryPoint}.": 'input',
-    "Alien mission '{mission.RuleId}' has no wave {mission.NextWave}.": 'input',
     'A {what} position is outside the globe coordinate range.': 'input',
     "Battle tag '{name}' has the {valueType} value type, which the content compiler never declares.": 'input',
     'Script tag names must be scalars.': 'input',
     '{what} names must be scalars.': 'input',
     "The content has no tags for the script type '{ownerType}'.": 'input',
-    'Direct mission site counters would reuse the identity of a living UFO.': 'input',
     'Mission site marker is another kind of target\'s type name.': 'input',
     # Content the reference reads without checking (it crashes, divides by zero, loops or reads past a list).
     'A custom craft deployment has no craft type.': 'input',
@@ -302,14 +296,12 @@ OVERRIDES = {
     'Random starting soldiers were requested but no soldier type is eligible.': 'input',
     "A primed spawn item spawns a unit, but the mod lists no ten alien item levels for the battle's month.": 'input',
     'A retaliation mission without waves cannot start.': 'input',
-    'A transformation cannot both clone a soldier and produce an item.': 'input',
     "A unit's armor or a map object refers to a line of fire template that LOFTEMPS.DAT lacks, where the reference's sight would throw.": 'input',
     'Alien base mission selects an empty region.': 'input',
     'Deployment data has a negative alien rank {alienRank}.': 'input',
     'Fixed weapon {weapon.ItemType} loads several layout ammo items from the craft inventory tile.': 'input',
     'Living weapon unit {unit.UnitType} has a race shorter than four characters.': 'input',
-    'Mission script strategy cannot refresh an empty region distribution.': 'input',
-    'Mission scripts share label {script.Label}.': 'input',
+    'Mission scripts share label {label}.': 'input',
     'Site mission script region listing and selection timelines disagree.': 'input',
     'The X-COM units have no craft inventory tile.': 'input',
     'The reference purchase path cannot divide by a zero adjusted price.': 'input',
@@ -339,8 +331,7 @@ NOT_REASONS = {
 }
 
 # The restrictions S13-S16 decided rather than marked (Phase 7 closure, S20), each with the decision it relies on (branch audit
-# X-M6): the generator checks that the record holds the cited heading. A sentence a world mark function takes is in the mark class
-# whatever this says (see MARK_SOURCE).
+# X-M6): the generator checks that the record holds the cited heading.
 ADR_0045 = 'docs/decisions/0045-battle-script-intentional-differences.md'
 DECIDED = {
     # Every binding the detection, price and country parsers can call runs (branch audit X-H1): the check guards a catalog change;
@@ -357,11 +348,13 @@ DECIDED = {
     'Price script requires missing inventory {role}.': ('input', ADR_0045, '## The strategic scripts (S13)'),
     '{caller} random damage requires a null profile or null state.': ('input', ADR_0045, '## The strategic scripts (S13)'),
     # S15's: a defect of the reference (a pointer it holds and a save cannot, a mission, region or race the content does not define,
-    # a follower the reference never makes). The played cases have their own sentences (branch audit X-M2): the wave whose newborn
-    # is not ported (Phase 8 by its words) and the first wave's delay (a bound by its words).
+    # a follower the reference never makes). A played case has its own sentence (branch audit X-M2): the first wave's delay (a bound
+    # by its words).
     'Immediate generated mission source identity is ambiguous.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
+    'UFO destination requires world simulation.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
+    'UFO waypoint arrival requires mission simulation.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
+    'UFO mission link requires world simulation.': ('input', ADR_0045, '## The UFO mission link (S15b)'),
     "A mission script reaches a mission, region or race the content does not define or cannot start.": ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
-    "A newborn leader's follower is not a flying escort with a waypoint, which the reference does not make.": ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
 }
 
 OVERRIDES_TAIL = {
@@ -425,82 +418,25 @@ OVERRIDES_TAIL = {
     'The rules define no inventory section {id}, which battle generation requires.': 'input',
 }
 
-# The marks (Phase 7 closure, S20): every sentence of the mark class is one of these, so a new sentence the patterns put there
-# needs a decision (a mark with a test that completes and reloads, or an override to its class).
-MARKS = {
-    'Detection scripts are not proven by a forecast.',  # S13, "detection scripts"
-    'Production price scripts are not proven by a forecast.',  # S13
-    'Production and stock forecasts of the UFO retargeting inputs are not proven.',  # S14, "UFO retargeting inputs"
-    'UFO state requires world simulation.',  # S15a, "UFO movement"
-    'Loaded idle escorts require same-tick newborn craft pursuit forecasts.',  # S15e, "UFO waves"
-    'Loaded idle escorts require same-tick newborn waypoint forecasts.',  # S15e, "UFO waves"
-    'New UFO escorts require craft retarget forecasts.',  # S15g, "UFO waves"
-    "A base or site marker's identity can repeat one the forecast does not follow.",  # S16b, S16c
-    "A mission site's research grant can follow a state the forecast does not order.",  # S16d
-    'New base hunting supply waves require a live source forecast.',  # S16d, "UFO waves"
-    # The world's other marks (CampaignWorld.WorldMarkReasons, branch audit X-M1): "UFO movement" and "UFO waves" take them too;
-    # where the shadow cannot run the case it refuses with the same sentence (ADR 0045, S15a, S15b and S15f).
-    'UFO destination requires world simulation.',  # S15a, "UFO movement"
-    'UFO waypoint arrival requires mission simulation.',  # S15a
-    'UFO mission link requires world simulation.',  # S15b
-    'Alien mission wave spawning requires world simulation.',  # S15e, "UFO waves"
-    'Immediate generated mission waves require creation-tick lifecycle forecasts.',  # S15e
-    "Alien base generation's immediate wave is not followed by the forecast.",  # S17a, "UFO waves"
-    "Alien base hunting's immediate wave is not followed by the forecast.",  # S17a
-    "Alien base hunting's retaliation target discovery is not followed by the forecast.",  # S17a
-    "A deleted alien base's following craft speed alternatives are not followed by the forecast.",  # S17a, "UFO movement"
-    "A deleted alien base's following escort speed alternatives are not followed by the forecast.",  # S17a
-}
-
 OVERRIDES.update(OVERRIDES_TAIL)
 for _text, (_key, _record, _heading) in DECIDED.items():
     if _heading not in io.open(_record, encoding='utf-8').read():
         raise SystemExit(f'the decision of "{_text}" cites {_heading!r}, which {_record} does not hold')
     OVERRIDES[_text] = _key
 
-# The world's marks in the code (branch audit X-M1): every sentence the mark functions take is in the mark class, so MARKS checks
-# a new one too.
-MARK_SOURCE = 'src/Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs'
-# The exhausted forecast budgets (ADR 0048, part 1): ForecastLimits.BudgetMarkReasons. Each is a decided mark: the tick
-# preflight stops there and the tick is promoted (StrategicForecastBudgetTests).
-BUDGET_SOURCE = 'src/Oxce.Gameplay/Campaigns/ForecastLimits.cs'
-# The work-limit sentences that are execution bounds, not budgets (audit S1-L2): a work-limit sentence in neither list fails
-# the generator, so a new forecast budget cannot fall into the bound class and stay a refusal.
+# The work-limit sentences, each a literal bound of execution or of a kept proof (ADR 0058): any other fails the generator, so
+# that a new bound on work is decided.
 EXECUTION_WORK_BOUNDS = {
     # CampaignWorld.WaveWorkReason: the reference recurses without end for an endless infiltration whose waves all spawn at once.
     'Immediate mission waves exceed the supported work limit.',
+    # MissionResearchForecast.MaximumWork: the literal bound of the proof of a research grant.
+    'Mission research exceeds the supported discovery work limit.',
+    # CampaignWorld.MissionScriptReason: the literal bounds of the proof of a debriefing's event's ad hoc missions, the last of
+    # them also that of an interception's operation base (ADR 0058).
+    'Mission scripts exceed the supported work limit.',
+    'Mission script base targeting exceeds the supported work limit.',
+    'Mission operation base creation exceeds the supported work limit.',
 }
-
-
-def listed_names(path, name):
-    source = io.open(path, encoding='utf-8').read()
-    body = re.search(name + r' = new HashSet<string>\(StringComparer\.Ordinal\)\s*\{(.*?)\};', source, re.S)
-    if not body:
-        raise SystemExit(name + ' was not found in ' + path)
-    return [name.strip() for name in body.group(1).split(',') if name.strip()]
-
-
-def code_marks():
-    names = listed_names(MARK_SOURCE, 'WorldMarkReasons') + listed_names(BUDGET_SOURCE, 'BudgetMarkReasons')
-    constants = {}
-    for root in ROOTS:
-        for folder, _, files in os.walk(root):
-            for name in files:
-                if name.endswith('.cs'):
-                    text = io.open(os.path.join(folder, name), encoding='utf-8').read()
-                    for match in re.finditer(r'const string (\w+) =\s*"((?:[^"\\]|\\.)*)";', text):
-                        constants[match.group(1)] = match.group(2).replace("\\'", "'")
-    missing = [name for name in names if name not in constants]
-    if missing:
-        raise SystemExit('the world marks name no constant: ' + ', '.join(missing))
-    return {constants[name] for name in names}
-
-
-def budget_marks():
-    constants = {}
-    for match in re.finditer(r'const string (\w+) =\s*"((?:[^"\\]|\\.)*)";', io.open(BUDGET_SOURCE, encoding='utf-8').read()):
-        constants[match.group(1)] = match.group(2)
-    return {constants[name] for name in listed_names(BUDGET_SOURCE, 'BudgetMarkReasons')}
 
 
 def literals():
@@ -523,8 +459,6 @@ def literals():
 
 
 def classify(text):
-    if text in CODE_MARKS:
-        return 'mark'
     if text in OVERRIDES:
         return OVERRIDES[text]
     lowered = text.lower()
@@ -537,10 +471,6 @@ def classify(text):
         if re.search(pattern, lowered):
             return key
     return None
-
-
-CODE_MARKS = code_marks()
-MARKS |= budget_marks()
 
 
 def source_file(place):
@@ -567,16 +497,13 @@ def render():
                          '\n'.join(f'  "{text}" ({places[text][0]})' for text in unclassified))
     for text in sorted(NOT_REASONS - set(places)):
         raise SystemExit('NOT_REASONS names a sentence the code does not hold: ' + text)
+    for text in sorted(OVERRIDES.keys() - places.keys()):
+        raise SystemExit('OVERRIDES names a sentence the code does not hold: ' + text)
     for text in sorted(places):
-        if 'work limit' in text.lower() and text not in MARKS and text not in EXECUTION_WORK_BOUNDS:
-            raise SystemExit('a work-limit sentence is neither in ForecastLimits.BudgetMarkReasons nor a named execution bound: ' + text)
+        if 'work limit' in text.lower() and text not in EXECUTION_WORK_BOUNDS:
+            raise SystemExit('a work-limit sentence is no named execution bound: ' + text)
     for text in sorted(EXECUTION_WORK_BOUNDS - set(places)):
         raise SystemExit('EXECUTION_WORK_BOUNDS names a sentence the code does not hold: ' + text)
-    for text in groups['mark']:
-        if text not in MARKS:
-            raise SystemExit('no decision for the mark ' + text)
-    for text in sorted(MARKS - set(groups['mark'])):
-        raise SystemExit('a decided mark is not in the mark class: ' + text)
     total = sum(len(group) for group in groups.values())
     lines = ['# Refusal inventory', '',
              'Generated by `tools/generate-refusal-inventory.py` for the Phase 6 closure (branch 6 S9,',

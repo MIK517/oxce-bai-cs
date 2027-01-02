@@ -7,9 +7,9 @@ using static Oxce.Benchmarks.PublicCampaignFixtures;
 namespace Oxce.Benchmarks;
 
 /// <summary>
-/// Branch 6 S2 (ADR 0035): one midnight tick of a populated world, run directly and staged after its day level
-/// on a shadow copy. The difference is the cost of a stage point: a capture, a restore and the shadow's preflights
-/// and day handlers. A month tick pays it once a month, an event payload tick once per due event.
+/// One midnight tick of a populated world, run on a shadow copy that is adopted, as every ten-minute and longer tick is (Phase 8
+/// branch 6, ADR 0058), and with the same steps directly on the campaign. The difference is the cost of a promotion: a
+/// capture, a restore, the validators and the adoption, 144 times a day.
 /// </summary>
 [MemoryDiagnoser]
 [InvocationCount(1)]
@@ -24,7 +24,7 @@ public class StagedTickBenchmarks
     public int Ufos { get; set; }
 
     [Params(false, true)]
-    public bool Staged { get; set; }
+    public bool Promoted { get; set; }
 
     [GlobalSetup]
     public void Setup()
@@ -45,11 +45,11 @@ public class StagedTickBenchmarks
         if (Advance() != 1) throw new InvalidOperationException("The midnight tick did not run.");
     }
 
-    /// <summary>Every invocation is a fresh midnight tick; the staging switch is set outside the measurement.</summary>
+    /// <summary>Every invocation is a fresh midnight tick; the promotion level is set outside the measurement.</summary>
     [IterationSetup]
     public void Restore()
     {
-        CampaignState.StageEveryTickEverywhere = Staged;
+        CampaignState.PromotedFrom = Promoted ? CampaignState.PromotionLevel : CampaignState.NeverPromoted;
         _campaign = CampaignState.Restore(_snapshot, _content, new SplitMix64RandomSource(40));
     }
 

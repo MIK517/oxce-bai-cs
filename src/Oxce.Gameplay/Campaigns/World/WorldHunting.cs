@@ -30,7 +30,7 @@ internal static class WorldHunting
         if (percentage > 0)
         {
             var product = (long)speedMaximum * percentage;
-            if (product is < 0 or > int.MaxValue) return false;
+            if (product is < int.MinValue or > int.MaxValue) return false;
             speed = (int)(product / 100);
         }
         if (!ufo.Hunting && !ufo.Escorting && ufo.Destination is null) return false;
@@ -73,11 +73,7 @@ internal static class WorldHunting
         if (!ufo.HunterKiller || !requested) return ufo;
         ufo = ufo with { Escort = true };
         if (EscortLeader(ufo.MissionId, ufos) is not { } target) return ufo;
-        ufo = ufo with
-        {
-            Longitude = target.Longitude,
-            Latitude = target.Latitude,
-        };
+        ufo = ufo.At(WorldPosition.FoldOnce(target.Place.Longitude, target.Place.Latitude));
         var reference = new WorldTargetReference(WorldTargetKind.Ufo, WorldTargetReference.UfoType, target.Id,
             target.Longitude, target.Latitude)
         {
@@ -102,7 +98,7 @@ internal static class WorldHunting
     {
         var restored = Restore(ufo);
         if (restored.Destination is not { } destination) return restored;
-        var vector = WorldGeometry.SpeedVector(restored.Position, destination.Position, restored.SpeedRadian);
+        var vector = WorldGeometry.SpeedVector(restored.Place, destination.Position, restored.SpeedRadian);
         return restored with
         {
             SpeedLongitude = vector.Longitude,

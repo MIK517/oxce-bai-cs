@@ -4,11 +4,11 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
-    // A bound on the forecast's own work and on the worst case it admits. Rosigma's monthly scripts need about
+    // The literal bound of the two proofs that a debriefing and an interception keep (ADR 0058), on their own work and on the worst case they admit. Rosigma's monthly scripts need about
     // 1,180,000 checks for site and base targeting and over 10,000,000 for the possible operation-base searches on its
     // 3,253-point globe (each charged as 100 tries scanning every polygon) (branch 6 S3).
-    private static long MaximumMissionScriptChecks => ForecastLimits.Budget(FixtureWorkBounds ? 1_000_000 : 100_000_000);
-    private const string MissionScriptWorkReason = ForecastLimits.MissionScriptBaseTargetingWork;
+    private const long MaximumMissionScriptChecks = 100_000_000;
+    private const string MissionScriptWorkReason = StrategicLimitReasons.MissionScriptBaseTargetingWork;
 
     /// <summary>GeoscapeState::processCommand: uniform mission-list entry, circular retry, duplicate base regions.</summary>
     private (string Region, string Mission)? SelectBaseTargetMission(RuntimeMissionScriptRule script, int month)
@@ -16,7 +16,8 @@ internal sealed partial class CampaignWorld
         var types = script.Missions.Count == 0 ? [] : WorldScriptSelection.Available(script.Missions, month);
         var master = new List<string>(campaign.BaseStates.Count);
         foreach (var owner in campaign.BaseStates)
-            master.Add(LocateGenerationRegion(new(owner.Longitude, owner.Latitude))!);
+            master.Add(LocateGenerationRegion(new(owner.Longitude, owner.Latitude)) ??
+                throw new UnsupportedTickException(MissionScriptBaseRegionReason));
         if (types.Count == 0)
         {
             master.RemoveAll(region => !_strategy.ValidMissionRegion(region));

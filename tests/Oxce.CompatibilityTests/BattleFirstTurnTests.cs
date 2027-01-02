@@ -381,6 +381,42 @@ public sealed class BattleFirstTurnTests
         Assert.Equal(BattlePhase.Inventory, battle.Phase);
     }
 
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    public void TheTrialsOfTheBriefingChangeNothingOfTheCampaign(int faction, bool crash)
+    {
+        // Every unit that is made counts in a tag of the campaign. The briefing tries its primed spawns on copies (whether the crash comes, and whether a spawned unit is refused);
+        // the campaign then is what the same steps without a trial make of it, with the stream and the tag.
+        var rules = SpawnRules(faction: faction) + "\nextended:\n  tags:\n    GeoscapeGame: {GEO: int}\n  scripts:\n    createUnit:\n      - new: counts-units\n        offset: 1\n        code: |\n" +
+            "          var ptre GeoscapeGame g; var int a; battle_game.getGeoscapeGame g; g.getTag a Tag.GEO; add a 1; g.setTag Tag.GEO a; return;\n";
+        var (campaign, battle) = Begun(rules, "UFO_ARMORY");
+        var (plain, steps) = Begun(rules, "UFO_ARMORY");
+        KillTheAliens(battle);
+        KillTheAliens(steps);
+        StrategicWorldTestSupport.AssertSameState(plain.Capture(), campaign.Capture());
+        var made = campaign.ScriptValue("Tag.GEO");
+        Assert.Equal(battle.Units.Count, made);
+
+        Assert.Equal(crash, campaign.Execute(new ConfirmBriefing()).Events.OfType<BattleOutcomePending>().Any());
+        steps.OpenBattlescape();
+        steps.AutoCombatOpens();
+        steps.SpawnFromPrimedItems(plain.Content);
+        if (crash)
+        {
+            steps.Tally();
+            steps.RecordAliensCrash();
+        }
+        else
+        {
+            steps.CheckBugHuntMode();
+            steps.RunReinforcements((int)plain.Difficulty);
+            steps.EnterInventory();
+        }
+        Assert.Equal(made + 2, campaign.ScriptValue("Tag.GEO"));
+        StrategicWorldTestSupport.AssertSameState(plain.Capture(), campaign.Capture());
+    }
+
     [Fact]
     public void ABattleWithoutLiveAliensAfterItsSpawnsEndsInTheAliensCrash()
     {

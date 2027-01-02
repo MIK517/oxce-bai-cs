@@ -4,17 +4,16 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
-    // Craft state is immutable, but the owning craft may be replaced or serviced between
-    // callers. Preflight and each live retarget invocation therefore use distinct caches.
+    // Craft state is immutable, but the owning craft may be replaced or serviced between callers, so each clears the cache at its end.
     private readonly Dictionary<CampaignState.CraftState, HuntingCraftFacts> _huntingFacts =
         new(ReferenceEqualityComparer.Instance);
 
     private HuntingCraftFacts HuntingFactsFor(CampaignState.CraftState craft, CraftLogisticsState state,
-        RuntimeCraftRule rule, Dictionary<CampaignState.CraftState, HuntingCraftFacts> cache)
+        RuntimeCraftRule rule)
     {
-        if (cache.TryGetValue(craft, out var facts) && ReferenceEquals(facts.Source, state)) return facts;
+        if (_huntingFacts.TryGetValue(craft, out var facts) && ReferenceEquals(facts.Source, state)) return facts;
         facts = new(state, CraftLogistics.EffectiveDamageMaximum(state, rule, campaign.Content.RuntimeRules));
-        cache[craft] = facts;
+        _huntingFacts[craft] = facts;
         return facts;
     }
 

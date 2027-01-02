@@ -102,6 +102,6 @@ campaign. In particular, a research win on the month tick leaves the month's rep
 it before the win's video and applies its OK: monthly service, commendations and an autosave written with the win
 already set.
 
-**A preflight that does not foresee a loss (S6).** The tick's preflight runs before its day level, so it checks the
+**A preflight that does not foresee a loss (S6).** *Gone with the forecasts of that pass (Phase 8 branch 6 S5 to S9): nothing looks at the five-second pass before the day level has run.* The tick's preflight runs before its day level, so it checks the
 five-second UFO pass that a loss in the day level will skip; a work-limit refusal there could stop a tick the reference
 would run. The case needs a research loss on a tick whose UFO pass alone exceeds a bound.

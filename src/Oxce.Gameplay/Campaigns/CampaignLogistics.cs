@@ -13,8 +13,6 @@ public sealed partial class CampaignState
         registry.Command<PrepareLogisticsQuote>(QuoteLogistics);
         registry.Command<SubmitLogisticsOrder>(SubmitLogistics);
         registry.Command<SellRandomProducedItems>(SellRandomProduced);
-        registry.Preflight(CampaignPreflightOrder.Transfers, "transfers", (_, highest) =>
-            highest >= CampaignTimeTrigger.OneHour ? PreflightTransfers() : null);
         registry.Timed(CampaignTimeTrigger.OneHour, CampaignTimeOrder.HourTransfers, "transfers", AdvanceTransfers);
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthPurchaseLimits, "purchase limits",
             _ => _monthlyPurchaseLog.Clear());
@@ -28,6 +26,10 @@ public sealed partial class CampaignState
             _monthlyPurchaseLog = new Dictionary<string, int>(snapshot.MonthlyPurchaseLog, StringComparer.Ordinal);
             CustomRuleCraftDeployments = CopyCraftDeployments(snapshot.CustomRuleCraftDeployments);
         });
+        // The open quotes stay: they are the players', and no shadow has them.
+        registry.Adopt("logistics", this, static (shadow, campaign) =>
+            (campaign._monthlyPurchaseLog, campaign.CustomRuleCraftDeployments, campaign._randomSaleRights) =
+            (shadow._monthlyPurchaseLog, shadow.CustomRuleCraftDeployments, shadow._randomSaleRights));
     }
 
     private static ReadOnlyDictionary<string, IReadOnlyList<IReadOnlyList<int>>> CopyCraftDeployments(
@@ -81,7 +83,14 @@ public sealed partial class CampaignState
             current.DestinationBaseId == quote.DestinationBaseId && current.Rows.SequenceEqual(quote.Rows);
     }
 
+    /// <summary>The quote, or why there is none: a sale from overfull stores lists what the crafts carry, and clips that cannot be counted have no number.</summary>
     private CampaignCommandResult BuildLogisticsQuote(PrepareLogisticsQuote command, long quoteId)
+    {
+        try { return LogisticsQuoteNow(command, quoteId); }
+        catch (Exception error) when (error is InvalidDataException or OverflowException) { return Blocked(InputRefusal(error, "a quote")); }
+    }
+
+    private CampaignCommandResult LogisticsQuoteNow(PrepareLogisticsQuote command, long quoteId)
     {
         if (!Enum.IsDefined(command.Operation)) throw new ArgumentOutOfRangeException(nameof(command));
         var origin = FindBase(command.BaseId);
@@ -127,7 +136,7 @@ public sealed partial class CampaignState
             if (command.Operation == LogisticsOperation.Sell && rule.IsAlien && !Options.CanSellLiveAliens) continue;
             var owned = origin.Items.GetValueOrDefault(handle);
             if (saleInventory is not null) owned = saleInventory.GetValueOrDefault(entry.Id);
-            if (command.Operation != LogisticsOperation.Purchase && owned == 0) continue;
+            if (command.Operation != LogisticsOperation.Purchase && owned <= 0) continue;
             string? unavailable = null;
             var cost = command.Operation switch
             {
@@ -154,12 +163,12 @@ public sealed partial class CampaignState
             if (unavailable is not null) max = 0;
             rows.Add(new(rows.Count, CampaignTransferKind.Item, entry.Id, 0,
                 rule.Name.Length == 0 ? entry.Id : rule.Name, owned, cost, max,
-                command.Operation == LogisticsOperation.Transfer ? hours : rule.TransferTime, unavailable));
+                command.Operation == LogisticsOperation.Transfer ? hours : TransferHours(rule.TransferTime), unavailable));
         }
         if (rows.Count > MaximumLogisticsLines) return Blocked("The logistics catalog exceeds the bounded row limit.");
         var quote = new LogisticsQuote(quoteId, origin.Id, command.Operation,
             command.Operation == LogisticsOperation.Transfer ? destination.Id : null, _funds[^1], UsedStores(destination),
-            AvailableStores(destination), UsedQuarters(destination), AvailableQuarters(destination), CampaignSnapshot.ReadOnly(rows))
+            Shown(AvailableStores(destination)), Shown(UsedQuarters(destination)), Shown(AvailableQuarters(destination)), CampaignSnapshot.ReadOnly(rows))
         {
             TransferCostMultiplier = _content.RuntimeRules.Campaign.GlobalTransferCostMultiplier,
             TransferCostDivisor = _content.RuntimeRules.Campaign.GlobalTransferCostDivisor,
@@ -187,12 +196,12 @@ public sealed partial class CampaignState
             }
             if (command.Operation != LogisticsOperation.Sell)
             {
-                max = Math.Min(max, Math.Max(0, AvailableQuarters(destination) - UsedQuarters(destination)));
+                max = (int)Math.Min(max, Math.Max(0, AvailableQuarters(destination) - UsedQuarters(destination)));
                 if (command.Operation == LogisticsOperation.Purchase && cost > 0) max = (int)Math.Min(max, Math.Max(0, _funds[^1] / cost));
             }
             if (max <= 0) unavailable ??= "No available staff, funds or living space.";
             rows.Add(new(rows.Count, kind, "", 0, label, owned, cost, unavailable is null ? max : 0,
-                command.Operation == LogisticsOperation.Transfer ? hours : _content.RuntimeRules.Campaign.PersonnelTransferTime, unavailable));
+                command.Operation == LogisticsOperation.Transfer ? hours : TransferHours(_content.RuntimeRules.Campaign.PersonnelTransferTime), unavailable));
         }
     }
 
@@ -252,14 +261,14 @@ public sealed partial class CampaignState
             if ((quote.Operation == LogisticsOperation.Purchase || Options.StorageLimitsEnforced || hasStoredItem) &&
                 storageAdded > 0 && StrategicLogisticsMath.StoresOverfull(AvailableStores(destination), UsedStores(destination), storageAdded))
                 return Blocked("STR_NOT_ENOUGH_STORE_SPACE");
-            if (peopleAdded > 0 && peopleAdded > AvailableQuarters(destination) - (long)UsedQuarters(destination)) return Blocked("STR_NOT_ENOUGH_LIVING_SPACE");
+            if (peopleAdded > 0 && peopleAdded > AvailableQuarters(destination) - UsedQuarters(destination)) return Blocked("STR_NOT_ENOUGH_LIVING_SPACE");
             foreach (var pair in prisoners)
                 if (quote.Operation == LogisticsOperation.Transfer && !Options.StorageLimitsEnforced
                     ? AvailableContainment(destination, pair.Key) < 1
-                    : pair.Value > AvailableContainment(destination, pair.Key) - (long)UsedContainment(destination, pair.Key))
+                    : pair.Value > AvailableContainment(destination, pair.Key) - UsedContainment(destination, pair.Key))
                     return Blocked("STR_NOT_ENOUGH_PRISON_SPACE");
             foreach (var pair in hangars)
-                if (pair.Value > AvailableHangars(destination, pair.Key) - (long)UsedHangars(destination, pair.Key))
+                if (pair.Value > AvailableHangars(destination, pair.Key) - UsedHangars(destination, pair.Key))
                     return Blocked("STR_NO_FREE_HANGARS_FOR_PURCHASE");
             if (quote.Operation == LogisticsOperation.Transfer)
                 subtotal = StrategicLogisticsMath.TransferTotal((int)subtotal, _content.RuntimeRules.Campaign.GlobalTransferCostMultiplier,
@@ -429,15 +438,17 @@ public sealed partial class CampaignState
                 if (row.Kind == CampaignTransferKind.Craft)
                     origin.Soldiers.RemoveAll(s => s.Personal is { } p && p.CraftType == row.RuleId && p.CraftId == row.EntityId);
                 RemoveStock(origin, row, selection.Quantity);
+                if (row.Kind == CampaignTransferKind.Craft)
+                    _handlers.Operation<World.ICampaignCraftRemoval>().CloseInterceptionsOfRemovedCrafts();
             }
             if (quote.Operation == LogisticsOperation.Purchase && MonthlyLimit(row) > 0)
                 _monthlyPurchaseLog[row.RuleId] = checked(_monthlyPurchaseLog.GetValueOrDefault(row.RuleId) + selection.Quantity);
         }
         destination.Transfers.AddRange(transfers);
         PublishAccounting(accounting);
-        if (transfers.Count != 0) _nextIds["oxcePortTransfer"] = nextTransferId;
+        if (transfers.Count != 0) TakeNumber(TransferCounter, nextTransferId - 1);
         if (recruitCount != 0) _nextIds["STR_SOLDIER"] = nextSoldierId;
-        foreach (var pair in craftIds) _nextIds[pair.Key] = pair.Value;
+        foreach (var pair in craftIds) TakeNumber(pair.Key, pair.Value - 1);
         _quotes.Remove(_actor);
         return new CampaignCommandResult([new LogisticsOrderCompleted(origin.Id, quote.Operation, subtotal)]);
     }
@@ -465,15 +476,37 @@ public sealed partial class CampaignState
             });
     }
 
-    /// <summary>Whether <paramref name="count"/> more transfers can still get identities.</summary>
-    internal bool CanQueueTransfers(int count) => NextTransferId() <= int.MaxValue - count;
+    /// <summary>
+    /// The counters of transfers and of craft types as <see cref="TakeNumber"/> left them, above every number that is held; another value
+    /// is not known to be, as in a loaded campaign or after a rule's counter of that name. All that number a transfer or a craft go
+    /// through it, or a rule could lower the counter back to a value that was left here before. Without them each transfer or craft
+    /// of a production would look at all others.
+    /// </summary>
+    private readonly Dictionary<string, int> _countersAboveAll = new(StringComparer.Ordinal);
+
+    private const string TransferCounter = "oxcePortTransfer";
+
+    /// <summary>The counter when it is known to be above every number that is held.</summary>
+    private bool TryNextNumber(string counter, out int next)
+    {
+        next = _nextIds.GetValueOrDefault(counter, 1);
+        if (_countersAboveAll.TryGetValue(counter, out var known) && known == next) return true;
+        _countersAboveAll.Remove(counter);
+        return false;
+    }
+
+    /// <summary>Counts past <paramref name="number"/>, the next free one of a search over all that are held.</summary>
+    private void TakeNumber(string counter, int number) => _nextIds[counter] = _countersAboveAll[counter] = checked(number + 1);
 
     private int NextTransferId()
     {
-        const string key = "oxcePortTransfer";
+        if (TryNextNumber(TransferCounter, out var counter)) return counter;
         var minimum = _bases.SelectMany(b => b.Transfers).Select(t => t.Id).DefaultIfEmpty(0).Max();
-        return Math.Max(_nextIds.GetValueOrDefault(key, 1), minimum == int.MaxValue ? int.MaxValue : minimum + 1);
+        return Math.Max(counter, minimum == int.MaxValue ? int.MaxValue : minimum + 1);
     }
+
+    /// <summary>A rule's hours as a transfer counts them down: of the one number that has none below it, the next.</summary>
+    private static int TransferHours(int hours) => Math.Max(hours, int.MinValue + 1);
 
     private void RemoveStock(BaseState origin, LogisticsRow row, int count)
     {
@@ -525,10 +558,9 @@ public sealed partial class CampaignState
         return required.All(provided.Contains);
     }
 
-    private int AvailableStores(BaseState state) => state.Facilities.Where(f => f.BuildTime == 0).Sum(f => _content.RuntimeRules.Facilities[f.Rule].Value.Storage);
-    private int AvailableQuarters(BaseState state) => state.Facilities.Where(f => f.BuildTime == 0).Sum(f => _content.RuntimeRules.Facilities[f.Rule].Value.Personnel);
-    private int UsedQuarters(BaseState state) => checked((int)UsedQuartersWide(state));
-    private long UsedQuartersWide(BaseState state) =>
+    private long AvailableStores(BaseState state) => AvailableRooms(state, _content.RuntimeRules, static rule => rule.Storage);
+    private long AvailableQuarters(BaseState state) => AvailableRooms(state, _content.RuntimeRules, static rule => rule.Personnel);
+    private long UsedQuarters(BaseState state) =>
         (long)state.Soldiers.Count + state.Scientists + state.Engineers +
         state.Research.Sum(project => (long)project.Assigned) +
         state.Productions.Sum(project => (long)project.Assigned) +
@@ -540,9 +572,10 @@ public sealed partial class CampaignState
         state.Transfers.Where(t => !t.Delivered).Sum(t => t.Kind == CampaignTransferKind.Item
             ? _content.RuntimeRules.Items.GetRequiredValue(t.RuleId).Size * t.Quantity
             : t.Craft is { } craft ? CraftLogistics.StoredSize(craft.Logistics, _content.RuntimeRules) : 0);
-    private int AvailableContainment(BaseState state, int prisonType) => state.Facilities.Where(f => f.BuildTime == 0).Select(f => _content.RuntimeRules.Facilities[f.Rule].Value).Where(f => f.PrisonType == prisonType).Sum(f => f.Aliens);
+    private long AvailableContainment(BaseState state, int prisonType) =>
+        AvailableRooms(state, _content.RuntimeRules, rule => rule.PrisonType == prisonType ? rule.Aliens : 0);
     // Base::getUsedContainment: the stores' live aliens, then the external ones (a research project that holds its needed live alien still occupies a cell).
-    private int UsedContainment(BaseState state, int prisonType) => state.Items.Where(p => _content.RuntimeRules.Items[p.Key].Value is { IsAlien: true } rule && rule.PrisonType == prisonType).Sum(p => p.Value) +
+    private long UsedContainment(BaseState state, int prisonType) => state.Items.Where(p => _content.RuntimeRules.Items[p.Key].Value is { IsAlien: true } rule && rule.PrisonType == prisonType).Sum(p => (long)p.Value) +
         ExternalContainment(state, prisonType);
 
     private int StorageLimit(BaseState state, RuntimeItemRule rule, int maximum, LogisticsOperation operation)
@@ -550,7 +583,7 @@ public sealed partial class CampaignState
         if (rule.IsAlien)
             maximum = operation == LogisticsOperation.Transfer && !Options.StorageLimitsEnforced
                 ? AvailableContainment(state, rule.PrisonType) < 1 ? 0 : maximum
-                : Math.Min(maximum, Math.Max(0, AvailableContainment(state, rule.PrisonType) - UsedContainment(state, rule.PrisonType)));
+                : (int)Math.Min(maximum, Math.Max(0, AvailableContainment(state, rule.PrisonType) - UsedContainment(state, rule.PrisonType)));
         if (rule.Size > 0.000001)
         {
             var limit = (AvailableStores(state) - UsedStores(state) + 0.05) / rule.Size;
@@ -560,64 +593,6 @@ public sealed partial class CampaignState
     }
 
     private static CampaignCommandResult Blocked(string reason) => new([new CampaignActionBlocked(reason)]);
-
-    private string? PreflightTransfers()
-    {
-        long reuseWork = 0;
-        foreach (var state in _bases)
-        {
-            if (state.Transfers.Count == 0) continue;
-            long scientists = state.Scientists, engineers = state.Engineers;
-            var incoming = new Dictionary<string, long>(StringComparer.Ordinal);
-            var reusableItems = 0;
-            var incomingCrafts = 0;
-            foreach (var transfer in state.Transfers)
-            {
-                if (transfer.Delivered || transfer.Hours > 1) continue;
-                if (transfer.Hours <= 0) return "Undelivered transfer arrival requires positive remaining hours.";
-                switch (transfer.Kind)
-                {
-                    case CampaignTransferKind.Scientist: scientists += transfer.Quantity; break;
-                    case CampaignTransferKind.Engineer: engineers += transfer.Quantity; break;
-                    case CampaignTransferKind.Item:
-                        if (_content.RuntimeRules.Items.GetRequiredValue(transfer.RuleId).BattleType == RuntimeBattleItem.NoneBattleType)
-                            reusableItems++;
-                        var current = incoming.GetValueOrDefault(transfer.RuleId,
-                            state.Items.GetValueOrDefault(_content.RuntimeRules.Items.GetRequired(transfer.RuleId)));
-                        incoming[transfer.RuleId] = current + transfer.Quantity;
-                        if (incoming[transfer.RuleId] > int.MaxValue) return "Arrival exceeds the item quantity range.";
-                        break;
-                    case CampaignTransferKind.Soldier:
-                        if (transfer.Soldier?.Personal is null) return "Soldier arrival requires complete personal state.";
-                        break;
-                    case CampaignTransferKind.Craft:
-                        incomingCrafts++;
-                        break;
-                }
-            }
-            reuseWork += reusableItems * ((long)state.Crafts.Count + incomingCrafts);
-            if (reuseWork > ForecastLimits.Work) return ForecastLimits.ArrivalItemReuseWork;
-            if (scientists > int.MaxValue || engineers > int.MaxValue) return "Arrival exceeds the personnel quantity range.";
-            // Pure arithmetic preflight includes the half-hour handler after all hourly deliveries.
-            foreach (var transfer in state.Transfers)
-            {
-                if (transfer.Delivered || transfer.Hours > 1 || transfer.Craft is not { } craft) continue;
-                var rule = _content.RuntimeRules.Crafts.GetRequiredValue(craft.RuleId);
-                var arrived = CraftLogistics.Arrive(craft.Logistics, rule, _content.RuntimeRules, state.Longitude, state.Latitude);
-                if (arrived.Status != "STR_REFUELLING") continue;
-                var item = rule.RefuelItem;
-                var id = item is { } handle ? _content.RuntimeRules.Items.GetExternalId(handle) : "";
-                var quantity = item is { } fuelItem ? incoming.GetValueOrDefault(id, state.Items.GetValueOrDefault(fuelItem)) : 0;
-                var refuel = CraftLogistics.Refuel(arrived, rule, _content.RuntimeRules, checked((int)quantity));
-                if (item is not null)
-                {
-                    incoming[id] = quantity + refuel.FuelItemChange;
-                    if (incoming[id] is < 0 or > int.MaxValue) return "Arrival refuelling exceeds the item quantity range.";
-                }
-            }
-        }
-        return null;
-    }
 
     private void AdvanceTransfers(TimeEffects effects)
     {
@@ -634,8 +609,8 @@ public sealed partial class CampaignState
                 {
                     switch (transfer.Kind)
                     {
-                        case CampaignTransferKind.Scientist: state.Scientists += transfer.Quantity; break;
-                        case CampaignTransferKind.Engineer: state.Engineers += transfer.Quantity; break;
+                        case CampaignTransferKind.Scientist: state.Scientists = checked(state.Scientists + transfer.Quantity); break;
+                        case CampaignTransferKind.Engineer: state.Engineers = checked(state.Engineers + transfer.Quantity); break;
                         case CampaignTransferKind.Soldier:
                             var soldier = transfer.Soldier!;
                             state.Soldiers.Add(new(_content.RuntimeRules.Soldiers.GetRequired(soldier.RuleId), soldier.Id)
@@ -657,11 +632,11 @@ public sealed partial class CampaignState
                             break;
                         case CampaignTransferKind.Item:
                             var handle = _content.RuntimeRules.Items.GetRequired(transfer.RuleId);
-                            ChangeStock(state.Items, handle, transfer.Quantity);
+                            AddAnyNumber(state.Items, handle, transfer.Quantity);
                             if (_content.RuntimeRules.Items[handle].Value.BattleType == RuntimeBattleItem.NoneBattleType)
                                 (reusableItems ??= []).Add(handle);
                             break;
-                        default: throw new InvalidOperationException("Arrival provider was not preflighted.");
+                        default: throw new UnsupportedTickException("An arrival's kind is not defined.");
                     }
                     (arrived ??= []).Add(transfer.Id);
                     transfer = transfer with { Delivered = true };

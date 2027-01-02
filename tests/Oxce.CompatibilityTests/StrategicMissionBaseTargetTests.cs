@@ -53,7 +53,7 @@ public sealed class StrategicMissionBaseTargetTests
     }
 
     [Fact]
-    public void BaseTargetPreflightBoundsCombinedCandidateChecks()
+    public void ManyBasesAndMissionsAreNoWorkLimitOfTheSelection()
     {
         var content = Load();
         var initial = Snapshot(content, "duplicates");
@@ -68,10 +68,8 @@ public sealed class StrategicMissionBaseTargetTests
             },
         };
         var campaign = CampaignState.Restore(initial, content, new MinimumChoices());
-        var before = campaign.Capture();
-        var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events));
-        Assert.Contains("work limit", blocked.Reason, StringComparison.Ordinal);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+        Assert.True(campaign.Capture().World.Missions.Count > 6000);
     }
 
     [Fact]

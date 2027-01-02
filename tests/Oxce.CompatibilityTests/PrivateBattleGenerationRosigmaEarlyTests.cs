@@ -1,4 +1,4 @@
-using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Campaigns;
 using Oxce.TestSupport;
 using Xunit;
 
@@ -11,8 +11,8 @@ namespace Oxce.CompatibilityTests;
 [Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleGenerationRosigmaEarlyTests
 {
-    // Real mods run with the production forecast work bounds (branch 6 S3).
-    public PrivateBattleGenerationRosigmaEarlyTests() => CampaignWorld.ProductionWorkBounds = true;
+    // A day of a real mod costs too much with every five-second tick on a shadow (ADR 0058).
+    public PrivateBattleGenerationRosigmaEarlyTests() => CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
 
     [Fact]
     public void RosigmaEarlyTerrorLandingGeneratesTheFirstAcceptanceBattle() =>

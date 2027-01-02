@@ -106,6 +106,18 @@ public sealed class BattleDebriefingFinishTests
         Assert.Equivalent(before, arena.Campaign.Capture(), strict: true);
     }
 
+    [Fact]
+    public void ACraftThatWasNotOutGoesHomeFromItsBattleWithTheStatusItHas()
+    {
+        // Only a save holds one with a destination; Craft::think flies it there, and the battle asks no status (Phase 8 branch 6 S15).
+        var arena = BattleDebriefingTests.Landed(adjust: static snapshot => snapshot.WithCraft("SHIP", static craft => craft with { Logistics = craft.Logistics! with { Status = "STR_REFUELLING", Takeoff = 0 } }));
+        Win(arena);
+        Assert.IsType<MissionDebriefed>(arena.Campaign.Execute(new FinishBattle()).Events[0]);
+        var state = arena.Campaign.Capture().Bases[0].Crafts.Single(static craft => craft.RuleId == "SHIP").Logistics!;
+        Assert.Equal(("STR_REFUELLING", 60, WorldTargetKind.Base, true), (state.Status, state.Takeoff, state.Destination!.Kind, state.MissionComplete));
+        StrategicWorldTestSupport.AdvanceUnblocked(arena.Campaign, 70);
+    }
+
     // ---- the VIPs ----
 
     [Theory]
@@ -324,6 +336,10 @@ public sealed class BattleDebriefingFinishTests
         "    unlockedResearch: RES_WIN\n    unlockedResearchOnFailure: RES_LOSE\n    missionBountyItem: BOUNTY\n    missionBountyItemCount: 3\n    counterSuccess: C_S\n    counterFailure: C_F\n" +
         "    counterAll: C_ALL\n    decreaseCounterSuccess: D_S\n    decreaseCounterFailure: D_F\n    decreaseCounterAll: D_ALL\n    successEvents: {E_WIN: 1}\n    failureEvents: {E_LOSE: 1}\n");
 
+    /// <summary>A battle whose won and lost outcomes each spawn an event, with <paramref name="rules"/> for their rules.</summary>
+    internal static Arena OutcomeArena(string rules, string deployments = "", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null, Func<string, string>? edit = null) =>
+        Open(BountyItem, OutcomeDeployment + deployments, "OUTCOME", adjust: adjust, edit: edit, more: rules);
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
@@ -354,20 +370,36 @@ public sealed class BattleDebriefingFinishTests
     }
 
     [Fact]
-    public void AnExhaustedForecastBudgetNeverStopsTheDebriefingsResearchGrant()
+    public void AGrantWhoseProofTakesMoreThanAMillionStepsIsTaken()
     {
-        // ADR 0048, audit S1-M2: the debriefing's research check runs with the budgets lifted, as a promoted tick's shadow
-        // does, so every budget divided to nothing still lets the battle finish and grant its research.
-        var arena = Open(BountyItem, OutcomeDeployment, "OUTCOME", more: OutcomeRules);
-        ForecastLimits.WorkBoundDivisor = long.MaxValue;
-        try
-        {
-            Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
-            Finish(arena, false, out _);
-        }
-        finally { ForecastLimits.WorkBoundDivisor = 0; }
+        // The bound of the proof is a literal, 1,000,000,000 steps (ADR 0058), and no budget: a million was one.
+        var dependencies = string.Join(", ", Enumerable.Repeat("RES_WIN", 30));
+        var arena = Open(BountyItem, OutcomeDeployment, "OUTCOME", more: Replaced(OutcomeRules, "events:", string.Concat(Enumerable.Range(0, 200)
+            .Select(index => $"  - {{name: AUTO_{index}, cost: 0, dependencies: [{dependencies}]}}\n")) + "events:"));
+        var proof = arena.Campaign.MissionResearch.CreateForecast();
+        Assert.Null(proof.Advance("RES_WIN"));
+        Assert.InRange(proof.Work, 1_000_001, 1_000_000_000);
+        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
+        Finish(arena, false, out _);
+        Assert.True(arena.Campaign.ArcResearch.IsResearched("AUTO_199"));
+    }
+
+    [Theory]
+    [InlineData(40, false, true)] // no part of the grant, as most of a large mod's topics
+    [InlineData(8, true, true)]
+    [InlineData(9, true, false)] // 512 outcomes
+    public void AGrantIsProvedForTheItemsThatItReachesAlone(int topics, bool reached, bool taken)
+    {
+        // Finding A-1: every topic of a cost of 0 with its item was split, whether the grant came near it or not.
+        var ids = Enumerable.Range(0, topics).ToArray();
+        var research = "  - {name: FAR, cost: 1}\n" + string.Concat(ids.Select(index => $"  - {{name: NEED_{index}, cost: 0, needItem: true, dependencies: [{(reached ? "RES_WIN" : "FAR")}]}}\n"));
+        var items = string.Concat(ids.Select(static index => $"  - {{type: NEED_{index}}}\n"));
+        var arena = Open(BountyItem + items, OutcomeDeployment, "OUTCOME", more: Replaced(OutcomeRules, "events:", research + "events:"));
+        var refusal = BattleDebriefing.Refusal(arena.Campaign, arena.Battle);
+        Assert.Equal(taken, refusal is null);
+        if (!taken) return;
+        Finish(arena, false, out _);
         Assert.True(arena.Campaign.ArcResearch.IsResearched("RES_WIN"));
-        Assert.False(ForecastLimits.Unbudgeted);
     }
 
     [Fact]
@@ -392,7 +424,7 @@ public sealed class BattleDebriefingFinishTests
 
     // ---- the UFO that waited on a mission site ----
 
-    private static Arena AtMissionSite(string extra = "", UfoStatus status = UfoStatus.Landed) => Open(deployments: Deployment("DEBRIEF_ROWS", "    markerName: STR_DEBRIEF_SITE\n" + extra, 30), mission: "DEBRIEF_ROWS", adjust: snapshot =>
+    private static Arena AtMissionSite(string extra = "", UfoStatus status = UfoStatus.Landed, int? activity = null) => Open(deployments: Deployment("DEBRIEF_ROWS", "    markerName: STR_DEBRIEF_SITE\n" + extra, 30), mission: "DEBRIEF_ROWS", adjust: snapshot =>
     {
         var ufo = snapshot.World.Ufos[0] with { Status = status };
         var site = new MissionSiteSnapshot(5, "MISSION_SCOUT", "DEBRIEF_ROWS", "RACE_B", ufo.Longitude, ufo.Latitude, 3600) { Detected = true, InBattlescape = true, UfoUniqueId = ufo.UniqueId };
@@ -405,8 +437,21 @@ public sealed class BattleDebriefingFinishTests
                 MissionSites = [site],
                 DeploymentRequest = snapshot.World.DeploymentRequest! with { Target = target, MissionType = "DEBRIEF_ROWS", DeploymentId = "DEBRIEF_ROWS", Race = "RACE_B" },
             },
+            Regions = [.. snapshot.Regions.Select(region => activity is { } held ? region with { ActivityAlien = [held] } : region)],
         };
     });
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(int.MaxValue, true)]
+    public void TheScoreOfTheWaitingUfosTakeoffHasToFitBeforeTheDebriefingChangesAnything(int activity, bool refused)
+    {
+        var arena = AtMissionSite(activity: activity);
+        var before = arena.Campaign.Capture();
+        var reason = BattleDebriefing.Refusal(arena.Campaign, arena.Battle);
+        Assert.Equal(refused ? "The UFO waiting on the mission site cannot take off again." : null, reason?.Text);
+        StrategicWorldTestSupport.AssertSameState(before, arena.Campaign.Capture());
+    }
 
     [Theory]
     [InlineData(false, UfoStatus.Destroyed)]
@@ -571,6 +616,17 @@ public sealed class BattleDebriefingFinishTests
         var arena = Open(BountyItem, Replaced(OutcomeDeployment, "successEvents: {E_WIN: 1}", "successEvents: {E_WIN: 2147483647, E_LOSE: 1}"), "OUTCOME", more: OutcomeRules);
         var before = arena.Campaign.Capture();
         Assert.Equal(BattleDebriefing.DebriefingRefusalCode, BattleDebriefing.Refusal(arena.Campaign, arena.Battle)!.Code);
+        Assert.Equivalent(before, arena.Campaign.Capture(), strict: true);
+    }
+
+    [Fact]
+    public void AnEventWhosePayloadOverflowsRefusesTheDebriefingWithASentenceOfThePortBeforeAnyChange()
+    {
+        var arena = Open(BountyItem, OutcomeDeployment, "OUTCOME", more: Replaced(OutcomeRules, "{name: E_WIN, timer: 60}", "{name: E_WIN, timer: 60, points: 1}"),
+            adjust: static snapshot => snapshot with { ResearchScores = [int.MaxValue] });
+        var before = arena.Campaign.Capture();
+        Assert.Equal("The event E_WIN that the mission may spawn cannot be run: A number computed in the event's payload exceeds the supported range.",
+            BattleDebriefing.Refusal(arena.Campaign, arena.Battle)!.Text);
         Assert.Equivalent(before, arena.Campaign.Capture(), strict: true);
     }
 
@@ -761,6 +817,9 @@ public sealed class BattleDebriefingFinishTests
         var research = DefenseResearch.Replace("cost: 1\n", "cost: 1\n    points: 1\n", StringComparison.Ordinal);
         var (campaign, battle) = Defended(edit: WithDefenseResearch, extraRules: research, adjust: snapshot => (secondBase ? WithSecondBase(snapshot) : snapshot) with { ResearchScores = [int.MaxValue] });
         if (lost) foreach (var unit in battle.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
+        var before = campaign.Capture();
         Assert.Equal(refused ? BattleDebriefing.DebriefingRefusalCode : null, BattleDebriefing.Refusal(campaign, battle)?.Code);
+        // The grant after a lost first base is looked at on a shadow that lost it: the campaign keeps its bases.
+        StrategicWorldTestSupport.AssertSameState(before, campaign.Capture());
     }
 }

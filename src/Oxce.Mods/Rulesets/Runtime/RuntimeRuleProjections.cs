@@ -333,6 +333,9 @@ public sealed record RuntimeCraftRule(
     public bool Spacecraft { get; init; }
     public bool AutoPatrol { get; init; }
     public IReadOnlyList<string> FixedWeaponSlots { get; init; } = [];
+
+    /// <summary>RuleCraft::isValidWeaponSlot: the types of weapon that each slot takes, in the reference's 8 bits.</summary>
+    public IReadOnlyList<IReadOnlyList<int>> WeaponTypes { get; init; } = [];
     public int Pilots { get; init; }
     public int MaximumSoldiers { get; init; } = -1;
     public int MaximumVehicles { get; init; } = -1;
@@ -452,6 +455,18 @@ public sealed record RuntimeArmorRule(
     public RuntimeArmorVision Vision { get; init; } = RuntimeArmorVision.Default;
     public RuleHandle<ItemRuleFamily>? CorpseGeoscape { get; init; }
     public int Group { get; init; }
+
+    /// <summary>Armor::hasInfiniteSupply: every soldier may have it without an item of the stores. One with neither is no soldier's armor (Mod::getArmorsForSoldiers).</summary>
+    public bool InfiniteSupply { get; init; }
+
+    /// <summary>Armor::getCanBeUsedBy: the soldier types and ranks that may wear it, none for all, and the commendation and bonus that it needs, "" for none.</summary>
+    public IReadOnlyList<string> SoldierTypes { get; init; } = [];
+    public IReadOnlyList<int> Ranks { get; init; } = [];
+    public string RequiredCommendation { get; init; } = "";
+    public string RequiredBonus { get; init; } = "";
+
+    /// <summary>Armor::isPilotArmor: its statistics count as a bonus of the soldier.</summary>
+    public bool IsPilotArmor { get; init; }
     public IReadOnlyDictionary<string, short> Stats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public RuntimeArmorScriptFields Script { get; init; } = RuntimeArmorScriptFields.Default;
 
@@ -632,6 +647,12 @@ public sealed record RuntimeStartingBaseTemplate(
 
     /// <summary>Base::load's <c>fakeUnderwater</c>.</summary>
     public bool FakeUnderwater { get; init; }
+
+    /// <summary>Base::load's <c>inBattlescape</c>.</summary>
+    public bool InBattlescape { get; init; }
+
+    /// <summary>Base::load's <c>retaliationTarget</c>: the aliens know the base.</summary>
+    public bool RetaliationTarget { get; init; }
 
     /// <summary>The <c>globalTemplates</c> node (<c>SavedGame::loadTemplates</c>), whose equipment layouts a new campaign reads with the rules of the whole content; null without one.</summary>
     public YamlMappingNode? GlobalTemplates { get; init; }

@@ -16,8 +16,8 @@ namespace Oxce.CompatibilityTests;
 [Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateStrategicWorldTests
 {
-    // Real mods run with the production forecast work bounds (branch 6 S3).
-    public PrivateStrategicWorldTests() => Oxce.Gameplay.Campaigns.World.CampaignWorld.ProductionWorkBounds = true;
+    // A day of a real mod costs too much with every five-second tick on a shadow (ADR 0058).
+    public PrivateStrategicWorldTests() => CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
 
     [Fact]
     public void ImportedWorldContinuationHasEquivalentFreshAndCachedClassifications()
@@ -127,7 +127,8 @@ public sealed class PrivateStrategicWorldTests
 
     /// <summary>
     /// Branch 6 S8: every staged save plays up to three months at the one-day speed, a headless player answering every
-    /// window, saved and reloaded (and checked equivalent) after every monthly report. Each month every history grows by
+    /// window, saved and reloaded (and checked equivalent) after every monthly report, beside a control that runs no tick on a
+    /// shadow (ADR 0058). Each month every history grows by
     /// one up to twelve, and the world's populations stay bounded. The month tick is timed on its own; the measurements
     /// go to artifacts/private-campaign-cycle-measurements.json.
     /// </summary>
@@ -161,6 +162,7 @@ public sealed class PrivateStrategicWorldTests
                     var label = family + "/" + name;
                     var imported = OxceSaveAdapter.LoadFile(file, content, new SplitMix64RandomSource(17), options);
                     var campaign = imported.Campaign;
+                    var control = OxceSaveAdapter.LoadFile(file, content, new SplitMix64RandomSource(17), options).Campaign;
                     var source = imported.Source;
                     var previous = campaign.Capture();
                     var months = 0;
@@ -182,8 +184,10 @@ public sealed class PrivateStrategicWorldTests
                         var toMonth = ((days - time.Day) * 86400 + 86400 - (time.Hour * 3600 + time.Minute * 60 + time.Second)) / 5;
                         var count = toMonth <= 1 ? 1 : Math.Min(17280, toMonth - 1);
                         var watch = System.Diagnostics.Stopwatch.StartNew();
-                        var result = campaign.Execute(new AdvanceCampaignTime(count) { SelectedSpeed = CampaignTimeSpeed.OneDay });
+                        var advance = new AdvanceCampaignTime(count) { SelectedSpeed = CampaignTimeSpeed.OneDay };
+                        var result = campaign.Execute(advance);
                         var elapsed = watch.Elapsed.TotalMilliseconds;
+                        AssertLikeADirectRun(control, advance, result, $"{label} at {time}");
                         var advanced = result.Events.OfType<CampaignTimeAdvanced>().SingleOrDefault()?.Summary.TickCount ?? 0;
                         var report = result.Events.OfType<MonthlyReportReady>().SingleOrDefault()?.Report;
                         if (report is not null && count == 1) monthTickMilliseconds.Add(elapsed);
@@ -195,6 +199,7 @@ public sealed class PrivateStrategicWorldTests
                             stop = reason;
                             break;
                         }
+                        if (reason is not null) Assert.True(AnswerBranchFiveChoices(control, reason));
                         if (report is null) continue;
                         // Answer the report (and the rest of its tick's windows), then save and reload the campaign.
                         while (campaign.Ending == 0 && (campaign.GetQuery<ICampaignMonthlyReportQuery>()!.QueryMonthlyReport() is not null ||
@@ -202,10 +207,13 @@ public sealed class PrivateStrategicWorldTests
                         {
                             var blocked = campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<CampaignActionBlocked>().Single().Reason;
                             Assert.True(AnswerBranchFiveChoices(campaign, blocked), label + ": " + blocked);
+                            Assert.True(AnswerBranchFiveChoices(control, blocked));
                         }
                         months++;
                         reports.Add(new { report.Month, report.Rating, report.GameOver });
                         var after = campaign.Capture();
+                        // The whole month, its state and its random draws, is the one that never ran on a shadow.
+                        StrategicWorldTestSupport.AssertSameState(control.Capture(), after);
                         AssertMonthInvariants(previous, after, label + " month " + months);
                         if (campaign.Ending != 0)
                         {
@@ -221,6 +229,7 @@ public sealed class PrivateStrategicWorldTests
                         // The month's state, its new missions, events and logs, survives the save.
                         Assert.Equivalent(snapshot, reloaded.Campaign.Capture(), strict: true);
                         campaign = reloaded.Campaign;
+                        control = OxceSaveAdapter.Load(saved, name, content, new SplitMix64RandomSource(17), options).Campaign;
                         source = reloaded.Source;
                         previous = after;
                     }
@@ -370,6 +379,18 @@ public sealed class PrivateStrategicWorldTests
         return true;
     }
 
+    /// <summary>
+    /// The control of the copy (ADR 0058, the level "none"): <paramref name="control"/>, which never runs a tick on a shadow, raises
+    /// the events of <paramref name="result"/> for the same command.
+    /// </summary>
+    private static void AssertLikeADirectRun(CampaignState control, AdvanceCampaignTime advance, CampaignCommandResult result, string label)
+    {
+        var expected = StrategicWorldTestSupport.Described(StrategicWorldTestSupport.Direct(() => control.Execute(advance)).Events).ToArray();
+        var actual = StrategicWorldTestSupport.Described(result.Events).ToArray();
+        Assert.True(expected.AsSpan().SequenceEqual(actual),
+            $"{label}: {string.Join("; ", actual)} differs from a direct run: {string.Join("; ", expected)}");
+    }
+
     private static readonly System.Text.Json.JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
 
     private static void RunToLongHorizonStops(Dictionary<(string, string), (int Ticks, string Reason)> expected,
@@ -400,21 +421,26 @@ public sealed class PrivateStrategicWorldTests
                 {
                     var name = Path.GetRelativePath(directory, file).Replace('\\', '/');
                     var campaign = OxceSaveAdapter.LoadFile(file, loaded.Content!, new SplitMix64RandomSource(17), options).Campaign;
+                    var control = OxceSaveAdapter.LoadFile(file, loaded.Content!, new SplitMix64RandomSource(17), options).Campaign;
                     const int Limit = 40 * 17280;
                     var ticks = 0;
                     string? reason = null;
                     while (reason is null && ticks < Limit)
                     {
-                        var result = campaign.Execute(new AdvanceCampaignTime(Math.Min(Limit - ticks, 1440))
-                        {
-                            SelectedSpeed = CampaignTimeSpeed.OneDay,
-                        });
+                        var advance = new AdvanceCampaignTime(Math.Min(Limit - ticks, 1440)) { SelectedSpeed = CampaignTimeSpeed.OneDay };
+                        var result = campaign.Execute(advance);
+                        AssertLikeADirectRun(control, advance, result, $"{family}/{name} after {ticks} ticks");
                         var advanced = result.Events.OfType<CampaignTimeAdvanced>().SingleOrDefault()?.Summary.TickCount ?? 0;
                         ticks += advanced;
                         reason = result.Events.OfType<CampaignActionBlocked>().SingleOrDefault()?.Reason;
                         Assert.True(advanced > 0 || reason is not null, $"{family}/{name} neither advanced nor stopped.");
-                        if (reason is not null && answer is not null && answer(campaign, reason)) reason = null;
+                        if (reason is not null && answer is not null && answer(campaign, reason))
+                        {
+                            Assert.True(answer(control, reason));
+                            reason = null;
+                        }
                     }
+                    StrategicWorldTestSupport.AssertSameState(control.Capture(), campaign.Capture());
                     if (name.StartsWith("battlescape/", StringComparison.Ordinal)) Assert.Equal((0, TacticalStop), (ticks, reason));
                     else measured[(family, name)] = (ticks, reason ?? "limit");
                 }

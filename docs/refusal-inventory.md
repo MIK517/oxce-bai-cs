@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 136, bound 193, action 203, mark 78, input 497; 1128 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 2, hold 18, invariant 122, bound 136, action 203, input 494; 975 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -19,8 +19,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 
 ## Phase 8 boundaries (options, screens and inventory flows the implementation plan gives to Phase 8)
 
-- "A memorial soldier cannot be transformed yet." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
-- "An alien mission wave whose newborn UFO is born crashed, has a negative shield capacity or a negative speed is played by the reference and not ported (Phase 8)." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
+- "Removing a base with its last access lift is not ported yet (Phase 8)." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "The craft deployment preview needs its own battle mode, which arrives with the craft screens (Phase 8)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 
 ## Modal holds and the ended campaign (reference behaviour: the windows and the game over stop time and input; the port's faulted battle, ADR 0038)
@@ -52,25 +51,22 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A melee attack on a unit has an attacker." — `Oxce.Gameplay/Battles/BattleMelee.cs`
 - "A missile's path has a target: use PlanMissile." — `Oxce.Gameplay/Battles/BattlePathfinding.cs`
 - "A missile's step has a target." — `Oxce.Gameplay/Battles/BattlePathfinding.cs`
+- "A move does not end at a point of the globe." — `Oxce.Gameplay/Campaigns/World/WorldGeometry.cs` (+1)
 - "A panicking unit was not handled." — `Oxce.Gameplay/Battles/BattlePanic.cs`
 - "A production summary was opened twice for one project." — `Oxce.Gameplay/Campaigns/CampaignRandomProductionSales.cs`
-- "A promoted tick's state could not be adopted." — `Oxce.Gameplay/Campaigns/CampaignPromotion.cs`
 - "A psi attack has a weapon." — `Oxce.Gameplay/Battles/BattlePsi.cs`
 - "A reaction is never a throw." — `Oxce.Gameplay/Battles/BattleAiScore.cs`
-- "A shadow campaign must have the same transient registrations." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs` (+1)
+- "A shadow campaign must have the same {what} registrations." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs` (+1)
 - "A shadow copy lost UFOs." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "A soldier template with tags needs the script tag catalog." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs`
-- "A stage point needs a later level to check." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
-- "A staged tick's campaign differs from {what} near: {Excerpt(actualJson, start)} (expected {Excerpt(expected, start)})." — `Oxce.Gameplay/Campaigns/StagingVerification.cs`
+- "A tick with a battle cannot be adopted." — `Oxce.Gameplay/Battles/CampaignBattles.cs`
 - "A trial copy needs the battle's runtime." — `Oxce.Gameplay/Battles/CampaignBattles.cs`
 - "A {what} has an unsupported kind." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
-- "Accounting bounds are reversed." — `Oxce.Gameplay/Campaigns/ProductionAccountingCapacity.cs`
 - "An intercepted UFO has no mission." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "An intercepted UFO no longer exists." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "An intercepting craft no longer exists." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs` (+1)
 - "An operation must have a unique interface registration." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
-- "Arrival provider was not preflighted." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
-- "Base detection changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldBaseDetection.cs`
+- "Base {owner.Id} has a retaliation mission that is gone." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Battle command '{typeof(TCommand).Name}' has more than one handler." — `Oxce.Gameplay/Battles/BattleCommandTable.cs` (+1)
 - "Battle unit {Id} has no AI module." — `Oxce.Gameplay/Battles/BattleUnitState.cs`
 - "Battle unit {Id} is not on the map." — `Oxce.Gameplay/Battles/BattleMovement.cs`
@@ -86,49 +82,38 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Could not compile identity price script." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
 - "Could not compile the generated {parser} script." — `Oxce.Gameplay/Battles/BattleBonusHooks.cs`
 - "Could not compile the identity script of {parser}." — `Oxce.Gameplay/Battles/BattleScriptRunner.cs`
-- "Country provider '{name}' was not preflighted." — `Oxce.Gameplay/Campaigns/GeoscapeCountryQueries.cs`
+- "Country script provider has no handler." — `Oxce.Gameplay/Campaigns/GeoscapeCountryQueries.cs`
 - "Country script requires unsupported binding {binding.Name}." — `Oxce.Gameplay/Campaigns/CampaignMonthly.cs`
-- "Craft shield stats changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
-- "Craft sight range changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBases.cs`
-- "Craft speed changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs` (+2)
 - "Craft speed range was checked before the craft changed base." — `Oxce.Gameplay/Campaigns/CampaignAirborneTransfers.cs`
 - "Craft was not found or is unresolved." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+2)
-- "Deleted base follower speed changed after preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseCleanup.cs`
-- "Detection UFO provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
-- "Detection armor link was not preflighted." — `Oxce.Gameplay/Campaigns/World/WorldDetectionArmorLinks.cs`
-- "Detection armor provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionUnitStats.cs`
-- "Detection craft provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
-- "Detection craft rule provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
-- "Detection immutable rule receiver was not preflighted." — `Oxce.Gameplay/Campaigns/World/WorldDetectionRuleQueries.cs`
-- "Detection item provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/WorldDetectionItemQueries.cs`
-- "Detection provider receiver was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
+- "Detection UFO provider has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
+- "Detection armor link has no handler." — `Oxce.Gameplay/Campaigns/World/WorldDetectionArmorLinks.cs`
+- "Detection armor provider has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionUnitStats.cs`
+- "Detection craft provider has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
+- "Detection craft rule provider has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
+- "Detection immutable rule receiver has no handler." — `Oxce.Gameplay/Campaigns/World/WorldDetectionRuleQueries.cs`
+- "Detection item provider has no handler." — `Oxce.Gameplay/Campaigns/World/WorldDetectionItemQueries.cs`
+- "Detection provider receiver has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
 - "Detection script requires unsupported binding {binding.Name}." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionScripts.cs`
-- "Detection soldier provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionUnitStats.cs`
-- "Detection text receiver was not preflighted." — `Oxce.Gameplay/Campaigns/World/WorldDetectionTextQueries.cs`
-- "Guaranteed score bounds are inconsistent." — `Oxce.Gameplay/Campaigns/ResearchScoreCapacity.cs`
+- "Detection soldier provider has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionUnitStats.cs`
+- "Detection text receiver has no handler." — `Oxce.Gameplay/Campaigns/World/WorldDetectionTextQueries.cs`
 - "Item tile {position} is outside the map." — `Oxce.Gameplay/Battles/BattleState.cs`
 - "Item {ItemType} has no bound rule." — `Oxce.Gameplay/Battles/BattleItem.cs`
 - "Item {itemType} was placed in an inventory section and then reported as not placed." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
-- "Mission site follower speed changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs`
-- "Mission wave work changed after preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
+- "Mission site {site.DeploymentId} {site.Id} belongs to a UFO that is gone." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Only walls keep a door frame in the save." — `Oxce.Gameplay/Battles/BattleMap.cs`
-- "Price provider was not preflighted." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
+- "Price script provider has no handler." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
 - "Price script requires unsupported binding {binding.Name}." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
 - "Queries are published through interfaces." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "Query '{typeof(TQuery).Name}' has more than one implementation." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "Random source returned an invalid alien mission roll." — `Oxce.Gameplay/Campaigns/World/WorldAlienMissionGeneration.cs`
 - "Random source returned an invalid retaliation mission roll." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "Random source returned an invalid strategic script roll." — `Oxce.Gameplay/Campaigns/World/WorldScriptSelection.cs`
-- "Random source returned an invalid weighted choice." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs`
-- "Research diary capacity was not reserved before the transition." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs`
+- "Random source returned an invalid weighted choice." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs` (+1)
 - "Research project was not found." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Rule binding {name} has no handler." — `Oxce.Gameplay/Battles/BattleScriptRuleBindings.cs`
 - "Sale quantity exceeds available inventory." — `Oxce.Gameplay/Campaigns/CampaignSales.cs`
-- "Score bounds are reversed." — `Oxce.Gameplay/Campaigns/ResearchScoreCapacity.cs`
-- "Shared flight of UFO {saved.UniqueId} differs from its recomputation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHunting.cs`
-- "Site script generated a mission outside its candidate list." — `Oxce.Gameplay/Campaigns/World/WorldMissionSiteSelection.cs`
-- "Site script generated mission is outside its candidate list." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteScripts.cs`
-- "Site script region lost its preflighted candidates." — `Oxce.Gameplay/Campaigns/World/WorldMissionSiteSelection.cs`
+- "Site script region lost its candidates." — `Oxce.Gameplay/Campaigns/World/WorldMissionSiteSelection.cs`
 - "Soldier was not found or is unresolved." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+2)
 - "Soldier was not found." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "The AI's turn does not end." — `Oxce.Gameplay/Battles/BattleAiTurn.cs`
@@ -141,6 +126,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The battle has no rules to see by." — `Oxce.Gameplay/Battles/BattleSight.cs`
 - "The battle has no rules." — `Oxce.Gameplay/Battles/BattleField.cs` (+2)
 - "The battle's rules are not the campaign's." — `Oxce.Gameplay/Battles/BattleRuntime.cs`
+- "The campaign differs from {what} near: {Excerpt(actualJson, start)} (expected {Excerpt(expectedJson, start)})." — `Oxce.Gameplay/Campaigns/StagingVerification.cs`
+- "The capability '{capability}' keeps state but does not register its adoption." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "The clock cannot be pumped from a session event callback." — `Oxce.Gameplay/Sessions/CampaignSession.cs`
 - "The command was refused with '{refusal.Code}' after it had changed the battle." — `Oxce.Gameplay/Battles/BattleRuntime.cs`
 - "The debriefing's last part runs once." — `Oxce.Gameplay/Battles/BattleDebriefingFinish.cs`
@@ -149,7 +136,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The debriefing's units loop runs once." — `Oxce.Gameplay/Battles/BattleDebriefingLoop.cs`
 - "The deployment request was not checked before generation." — `Oxce.Gameplay/Battles/BattleGenerator.cs`
 - "The falling units do not come to rest." — `Oxce.Gameplay/Battles/BattleGravity.cs`
-- "The mark '{reason}' is not a decided mark." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "The parser {Parser} has no input {name}." — `Oxce.Gameplay/Battles/BattleScriptRunner.cs`
 - "The parser {parser} has no input {name}." — `Oxce.Gameplay/Battles/BattleScriptRunner.cs`
 - "The player's flags are restored part by part." — `Oxce.Gameplay/Battles/BattleMap.cs`
@@ -160,15 +146,15 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The script host has no battle." — `Oxce.Gameplay/Battles/BattleScriptBindings.cs`
 - "The script tag table was made for other content." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The start {start} is outside the map." — `Oxce.Gameplay/Battles/BattlePathfinding.cs`
-- "The transient copy '{name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
+- "The state of a promoted tick or a command could not be adopted." — `Oxce.Gameplay/Campaigns/CampaignPromotion.cs`
 - "The walk of battle unit {unit.Id} does not end." — `Oxce.Gameplay/Battles/BattleWalk.cs`
 - "The {parser} script of {owner} ({section}) is not in the content." — `Oxce.Gameplay/Battles/BattleBonusHooks.cs`
 - "The {scope} handler '{entry.Name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
+- "The {what} '{name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
+- "Ticks are promoted from ten minutes, from five seconds or never." — `Oxce.Gameplay/Campaigns/CampaignPromotion.cs`
 - "Tile {tile} is outside the map." — `Oxce.Gameplay/Battles/BattleMovement.cs`
-- "Time script provider was not preflighted." — `Oxce.Gameplay/Campaigns/CampaignTimeScriptValues.cs`
+- "Time script provider has no handler." — `Oxce.Gameplay/Campaigns/CampaignTimeScriptValues.cs`
 - "Two {scope} handlers use order {entry.Order}; ordering must be explicit." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
-- "UFO site follower speed changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfoSiteFollowers.cs`
-- "UFO takeoff changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "Unit {unit.Id} does not use the brutal AI." — `Oxce.Gameplay/Battles/BattleAiBrutalThink.cs`
 - "Unit {unit.Id} uses the brutal AI; the classic decision does not think for it." — `Oxce.Gameplay/Battles/BattleAiClassic.cs`
 - "Unknown damage classification query." — `Oxce.Gameplay/Campaigns/World/WorldDetectionDamageQueries.cs`
@@ -178,83 +164,55 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Unknown script parser {parser}." — `Oxce.Gameplay/Battles/BattleScriptBindings.cs` (+1)
 - "Unsupported campaign command '{command.GetType().Name}'." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Unsupported stock kind." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
-- "Waypoint IDs changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
 - "Weighted selection did not produce a result." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "{action} runs on the host's frame thread only." — `Oxce.Gameplay/Sessions/CampaignSession.cs`
 - "{command.GetType().Name} is not a known clock request." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
 
-## Port work and range bounds (deterministic execution limits on work, identities and values the reference leaves unbounded; forecast work budgets are marks)
+## Port work and range bounds (deterministic execution limits on work, identities and values the reference leaves unbounded)
 
 - ")} failed: {result.FailureMessage ?? result.DiagnosticCode}." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
 - "A globe coordinate is outside the supported range." — `Oxce.Gameplay/Campaigns/World/WorldGeometry.cs`
 - "A globe distance is outside the supported range." — `Oxce.Gameplay/Campaigns/World/WorldGeometry.cs`
 - "A mission script's first wave spawn timer exceeds the supported range of the saved timer." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
+- "A number computed in {place} exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignPromotion.cs`
 - "A possible bonus of the unit's soldier template exceeds the counter range." — `Oxce.Gameplay/Battles/BattleDebriefing.cs`
-- "A possible soldier production template bonus exceeds the counter range." — `Oxce.Gameplay/Campaigns/CampaignProductionSoldierPreflight.cs`
 - "A possible soldier template bonus exceeds the counter range." — `Oxce.Gameplay/Campaigns/CampaignRecruitment.cs`
 - "A resized battle map of {width}x{length}x{height} is outside the supported size." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "A retaliation spawn timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "A strategic event payload spawns more soldiers than supported." — `Oxce.Gameplay/Campaigns/CampaignEvents.cs`
-- "Alien base generation counter is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseGeneration.cs`
-- "Alien base hunting initial timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
-- "Alien base hunting mission fields exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
-- "Alien base hunting timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
-- "Alien base mission initial timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseGeneration.cs`
-- "Alien base mission weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Alien bases or mission sites exceed the supported population limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseMonthly.cs`
-- "Alien containment usage for prison type {prisonType} exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
-- "Alien mission IDs or population exceed the supported limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
+- "Alien base mission weights exceed the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "Alien mission IDs or population exceed the supported limit." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Alien mission spawn countdown exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "Alien race evolution reaches the reference 100-transition limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseMonthly.cs`
-- "Arc research diary exceeds its supported population or identity range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldArcScripts.cs`
-- "Arc research exceeds the supported automatic-topic limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldArcScripts.cs`
-- "Arc research score exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldArcScripts.cs`
-- "Arc scripts exceed the supported reference limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldArcScripts.cs`
-- "Arrival exceeds the item quantity range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
-- "Arrival exceeds the personnel quantity range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
-- "Arrival refuelling exceeds the item quantity range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Base accounting exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs`
 - "Base coordinates are outside their supported range." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs`
-- "Base detection inputs are outside the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs` (+1)
+- "Base detection inputs are outside the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldBaseDetection.cs`
 - "Base identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs`
-- "Base objective IDs are exhausted or collide." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
-- "Base objective birth sequence is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
 - "Base objective population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
-- "Base objective search exceeded its finite bound." — `Oxce.Gameplay/Campaigns/World/WorldObjectiveBaseSpawn.cs`
-- "Base personnel including incoming transfers exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Base staff released from unknown projects exceeds the supported range." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Construction reduction exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Country script failed: {result.FailureMessage ?? result.DiagnosticCode}." — `Oxce.Gameplay/Campaigns/CampaignMonthly.cs`
 - "Country scripts exceed the supported event execution limit." — `Oxce.Gameplay/Campaigns/CampaignMonthly.cs`
-- "Craft flight fuel refunds exceed the supported stock range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldFlightFuel.cs`
-- "Craft flight fuel values exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldFlightFuel.cs`
 - "Craft fuel limit is outside the supported range." — `Oxce.Gameplay/Campaigns/World/WorldFlight.cs`
 - "Craft geoscape shield stats exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
 - "Craft hunter attraction exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHunting.cs`
 - "Craft identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Craft logistics values exceed their supported range." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
-- "Craft production ID forecasts exceed the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignProductionForecast.cs`
-- "Craft production exceeds the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignProductionCraftPreflight.cs`
-- "Craft production exhausts the craft identity range." — `Oxce.Gameplay/Campaigns/CampaignProductionCraftPreflight.cs` (+2)
-- "Craft refuelling stock exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHuntingCrafts.cs`
-- "Craft service capacity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Craft service rate exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
+- "Craft production exceeds the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
+- "Craft service capacity exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "Craft service rate exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Craft speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "Craft vehicle identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Craft weapon bonuses exceed the capacity range." — `Oxce.Gameplay/Campaigns/CampaignCrafts.cs`
-- "Craft weapon bonuses exceed the supported capacity range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
+- "Craft weapon bonuses exceed the supported capacity range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Craft weapon bonuses exceed the supported fuel capacity range." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs`
-- "Craft weapon service values exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
+- "Craft weapon service values exceed the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Craft weapon sight bonuses exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBases.cs`
-- "Craft weapon speed bonuses exceed the supported range." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs`
 - "Custom craft deployments exceed their supported size." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
-- "Daily research exceeds the supported world outcome limit." — `Oxce.Gameplay/Campaigns/CampaignResearchStockAlternatives.cs`
 - "Deployment {id} asks for a {battle.Width}x{battle.Length}x{battle.Height} map, outside the supported size." — `Oxce.Gameplay/Battles/BattleGenerator.cs`
 - "Detection script exceeds the supported event execution limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionScripts.cs`
-- "Direct mission site duration is outside the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteResearch.cs` (+1)
 - "Encoded extension state is {stream.Length} bytes; the limit is {limits.MaximumEncodedBytes}." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Encoded extension state is {utf8Json.Length} bytes; the limit is {limits.MaximumEncodedBytes}." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
-- "Endless infiltration restart timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInfiltration.cs`
 - "Extension manifest exceeds the {maximumBytes}-byte limit." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "Extension root contains {directories.Length} directories; the limit is {options.MaximumExtensions}." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "Extension state exceeds the depth limit of {limits.MaximumDepth}." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
@@ -268,84 +226,60 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Extension-state property name exceeds its length limit." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Extension-state record limit was exceeded." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Extension-state string exceeds its length limit." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
-- "Fallback production capacity exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionStaffingForecast.cs`
-- "Fallback production progress forecasts exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionForecast.cs`
-- "Fallback production staffing exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionStaffingForecast.cs`
 - "Ignored UFO contacts exceed the supported limit." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
-- "Immediate generated mission fields exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldGeneratedWaves.cs`
-- "Immediate generated site areas exceed the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldGeneratedWaves.cs`
 - "Immediate mission waves exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
-- "Incoming quantity for item '{transfer.RuleId}' exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
-- "Infiltration country search exceeded its finite bound." — `Oxce.Gameplay/Campaigns/World/WorldInfiltration.cs`
-- "Lost craft count exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCraftLosses.cs`
 - "Marker identity range is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
-- "Mission counter forecasts exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionInterruption.cs`
 - "Mission operation base IDs are exhausted or collide." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs`
-- "Mission operation base activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
+- "Mission operation base activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Mission operation base birth sequence is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs`
+- "Mission operation base creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Mission operation base population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs`
-- "Mission research diary exceeds its supported population or identity range." — `Oxce.Gameplay/Campaigns/MissionResearchForecast.cs`
-- "Mission research exceeds the supported outcome limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Mission research score exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
+- "Mission research exceeds the supported discovery work limit." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "Mission research exceeds the supported outcome limit." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "Mission research score exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "Mission script base targeting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Mission script condition is outside the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
-- "Mission script delay exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
+- "Mission script delay exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/WorldMissionScriptSelection.cs`
 - "Mission script run counter is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
-- "Mission site UFO reactivation speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs`
+- "Mission script strategy cannot refresh an empty region distribution." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
+- "Mission scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "Mission site UFO reactivation speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "Mission site custom counter exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignCustomCounters.cs`
-- "Mission site discovery postponement exceeds the supported timer range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs`
-- "Mission site marker IDs are exhausted or collide with a saved target." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs` (+1)
-- "Mission site research item stocks exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "New base objective hunting timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
+- "Mission site deployment or despawn event weights exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs`
+- "Mission site duration is outside the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs`
 - "OXCE save exceeds the {maximumBytes}-byte YAML input limit." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
-- "Operation-base search exceeded its finite bound." — `Oxce.Gameplay/Campaigns/World/WorldOperationBaseSpawn.cs`
 - "Order accounting exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs` (+1)
 - "Order exceeds the bounded transfer count." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Order exceeds the reference 32-bit transaction range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Pilot interception totals exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "Price events exceed the supported event execution limit." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
-- "Produced craft service values exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Production accounting exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Production arrivals exceed the supported quantity range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Production arrivals exhaust the transfer identity range." — `Oxce.Gameplay/Campaigns/CampaignProductionPersonnelPreflight.cs` (+3)
-- "Production captive populations exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionStockForecast.cs`
-- "Production craft unload quantities exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionStockForecast.cs`
-- "Production craft unload stocks exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionStockForecast.cs`
-- "Production outputs exceed the supported stock range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Production personnel arrivals exceed the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignProductionPersonnelPreflight.cs`
-- "Production personnel exceed the supported population range." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
-- "Production progress exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Random production history exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionHistoryPreflight.cs`
-- "Random production weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Research and production scores exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignResearchScorePreflight.cs` (+2)
-- "Research arrivals exceed the supported stock range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Research arrivals exhaust the transfer identity range." — `Oxce.Gameplay/Campaigns/CampaignResearchStockForecast.cs`
+- "Production accounting exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "Production craft arrivals exceed the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
+- "Production item arrivals exceed the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
+- "Production personnel arrivals exceed the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
+- "Random production weights exceed the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Research cost exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
-- "Research custom counters exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignResearchCounterPreflight.cs` (+1)
 - "Research diary exceeds its supported population or identity range." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs`
 - "Research diary exceeds the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs` (+3)
 - "Research diary identity sequence is exhausted." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs`
-- "Research progress exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
-- "Research refunds exceed the supported stock range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Retaliation mission weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Returned armor exceeds the supported stock range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
+- "Research refunds exceed the supported stock range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "Retaliation mission weights exceed the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Sale inventory exceeds the supported quantity range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Sale refunds exceed the item quantity range." — `Oxce.Gameplay/Campaigns/CampaignSales.cs`
 - "Site mission location history exceeds the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
+- "Site script generated mission is outside its candidate list." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteScripts.cs`
 - "Soldier bonus generation exceeds the bounded command workload." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Soldier commendations exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
 - "Soldier identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Soldier look weights exceed the random range." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs`
 - "Soldier nationality weights exceed the random range." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs`
-- "Soldier production exceeds the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignProductionSoldierPreflight.cs`
-- "Soldier production exhausts the soldier identity range." — `Oxce.Gameplay/Campaigns/CampaignProductionSoldierPreflight.cs` (+1)
-- "Soldier production template weights exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionSoldierPreflight.cs`
+- "Soldier production exceeds the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Soldier transformation history exceeds the entry limit." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
-- "Storage quantity exceeds the reference integer range." — `Oxce.Gameplay/Campaigns/StrategicLogisticsMath.cs`
 - "Strategic event item weights exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignEvents.cs`
 - "Strategic event population or generation count exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldEvents.cs`
 - "Strategic event timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldEvents.cs` (+1)
-- "Strategic event weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Strategic script weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
+- "Strategic event weights exceed the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "Strategic script weights exceed the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "The UFO waiting on the mission site cannot take off again." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDebriefing.cs`
 - "The battle map size is outside the supported range." — `Oxce.Gameplay/Battles/BattleMap.cs`
 - "The deployment's event weights exceed the supported range." — `Oxce.Gameplay/Battles/BattleDebriefing.cs`
@@ -355,29 +289,23 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The sale exceeds the supported funds range." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The scientists freed by the cleanup would exceed the supported staff range." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The {Parser} script failed: {failure ?? status.ToString()}." — `Oxce.Gameplay/Battles/BattleScriptRunner.cs`
-- "Transfer arrivals exceed the supported stock range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHuntingInputs.cs`
 - "Transfer identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs` (+1)
 - "Transformation bonuses exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "Transformation event weights exceed the supported random range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "Transformation history exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "Transformation identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs` (+1)
-- "UFO alien activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO contact marker IDs are exhausted or collide with a saved UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetection.cs` (+2)
-- "UFO escort speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO hunt speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO hunting stats exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO initial trajectory speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldNewbornHunting.cs`
-- "UFO landing marker IDs are exhausted or collide with a saved UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetection.cs`
-- "UFO mission site duration is outside the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfoSites.cs`
-- "UFO shield arithmetic exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO unique IDs are exhausted or collide with a saved UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
+- "UFO alien activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "UFO hunt speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "UFO hunting stats exceed the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "UFO shield arithmetic exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
+- "UFO statistics with the race bonus exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "Vehicle dimensions exceed their supported range." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
 - "Waypoint IDs are exhausted or collide with a saved waypoint." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "Weighted option totals exceed the supported range." — `Oxce.Gameplay/Campaigns/World/WorldWeightedOptions.cs`
 - "World UFO population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
-- "World mission site population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
+- "World mission site population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs`
 - "Wound recovery exceeds its finite range." — `Oxce.Gameplay/Campaigns/SoldierReadiness.cs`
-- "X-COM activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
+- "X-COM activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 
 ## Player command refusals the reference also makes (its states disable or refuse the action; the session's refusals of a battle with no player unit)
 
@@ -397,7 +325,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A transfer needs two different bases." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "A wing has one to four distinct craft." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "A wing needs either a target or a waypoint." — `Oxce.Gameplay/Campaigns/World/CampaignWorldWings.cs`
-- "Access lift is in use." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Access lift removal requires base abandonment." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Airborne craft cannot be sold." — `Oxce.Gameplay/Campaigns/CampaignCrafts.cs`
 - "Airborne craft cannot be transferred." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -406,12 +333,12 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Another unit stands where the first step goes." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
 - "Base {id} does not exist." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Changing stance would use the time units reserved for the unit's weapon or for kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
+- "Changing this weapon would exceed craft capacity." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Craft '{craftRuleId}' has {slots} weapon slots; its rule can have 0 to {MaximumCraftWeaponSlots}." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
 - "Craft production cannot be infinite." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Craft vehicle capacity is full." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Craft weapon slot is outside its range." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Dismantling remainder facilities do not fit the vacated area." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
-- "Facility conflicts with another base function." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Facility is not available for this base type." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Facility {facility.RuleId} at [{facility.X}, {facility.Y}] of base {owner.Name} overlaps another one." — `Oxce.Savegames/Oxce/OxceSaveMissingRules.cs`
 - "Funds, capacity or purchase limit leaves no available quantity." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
@@ -449,9 +376,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Production is hidden." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Production queue was not found." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs` (+1)
 - "Quantity exceeds the legal limit." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
-- "Removing this weapon would exceed craft capacity." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Required armor is not in stores." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
-- "Required base function is in use." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Required base functions are missing." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs` (+1)
 - "Required base functions are unavailable." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs` (+3)
 - "Required commendation is missing." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
@@ -459,7 +384,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Required craft weapon is not in stores." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Required purchase research is not complete." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Required research is incomplete." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
-- "Required research is not complete." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs` (+7)
+- "Required research is not complete." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs` (+10)
 - "Required research item is unavailable." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs` (+1)
 - "Required vehicle ammunition is not in stores." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Required vehicle is not in stores." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
@@ -472,7 +397,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Select a compatible access lift and a position inside the base." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs`
 - "Selected speed is invalid." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Sell or transfer enough items to bring stores within capacity." — `Oxce.Gameplay/Campaigns/CampaignSales.cs`
-- "Selling mounted equipment would exceed craft capacity." — `Oxce.Gameplay/Campaigns/CampaignSales.cs`
 - "Soldier corpse was not recovered." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "Soldier does not fit this craft." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Soldier has completed physical training." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
@@ -500,6 +424,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The craft does not have enough pilots." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The craft is not airborne." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The craft is not ready to depart." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
+- "The craft is out." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+2)
 - "The craft is returning to base." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The destination kind is invalid." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The destination no longer exists or is not visible." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -539,8 +464,10 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The screen shows the cleanup button only for an overcrowded prison type with prisoners under interrogation or on their way that exceed its space." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The screen's OK sells the aliens when the mod lets live aliens be sold and keeps no corpses: they cannot be killed then." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The session has no battle whose units can be commanded." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
+- "The soldier cannot wear this armor." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "The soldier has no personal layout (STR_PERSONAL_EQUIPMENT_NOT_DEFINED)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The soldier is not at that base." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
+- "The soldier's craft is out." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+2)
 - "The starting base is already placed." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The target tile is not on the map." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The tile to turn towards lies outside the map." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
@@ -572,6 +499,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "There is no deployment request to start a battle from." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "There is no path to the tile." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
 - "There is no such interception." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
+- "This craft weapon slot does not take this type of weapon." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "This craft weapon slot is fixed." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "This item is not purchasable." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "This quote has expired; reopen the logistics screen." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs` (+1)
@@ -584,87 +512,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "{player} does not control unit {unitId}." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
 - "{player} is already attached." — `Oxce.Gameplay/Sessions/CampaignSession.cs`
 - "{player} is not attached to the session." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
-
-## Marks: a tick the forecasts cannot prove, or whose forecast exhausts its work budget (ADR 0048), runs on a shadow copy and is adopted (ADR 0035, "Promotion"); what the shadow cannot run is a decided refusal of ADR 0045
-
-- "A base or site marker's identity can repeat one the forecast does not follow." — `Oxce.Gameplay/Campaigns/World/CampaignWorldIdentityNamespaces.cs`
-- "A deleted alien base's following craft speed alternatives are not followed by the forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseCleanup.cs`
-- "A deleted alien base's following escort speed alternatives are not followed by the forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseCleanup.cs`
-- "A mission site's research grant can follow a state the forecast does not order." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteResearch.cs`
-- "Aggressive retaliation base selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Alien base activity and sight checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Alien base generation's immediate wave is not followed by the forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseGeneration.cs`
-- "Alien base hunting's immediate wave is not followed by the forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
-- "Alien base hunting's retaliation target discovery is not followed by the forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
-- "Alien base monthly processing exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Alien mission activity forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Alien mission land selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Alien mission source base lookups exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Alien mission spawn geometry exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Alien mission wave spawning requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
-- "Arc scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Arrival item reuse exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Base objective creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Base objective patrol discovery exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Conditional UFO escort arrival exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Craft flight fuel checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Craft flight fuel refunds exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Craft production ID forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Craft production exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Craft target removal exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Destroyed UFO cleanup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Destroyed UFO cleanup with new waves exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Destroyed UFO follower cleanup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Detection scripts are not proven by a forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetection.cs`
-- "Direct mission site creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Event scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Immediate generated mission waves require creation-tick lifecycle forecasts." — `Oxce.Gameplay/Campaigns/World/CampaignWorldGeneratedWaves.cs`
-- "Infiltration country search exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Loaded idle escorts require same-tick newborn craft pursuit forecasts." — `Oxce.Gameplay/Campaigns/World/CampaignWorldNewLeaderPursuit.cs`
-- "Loaded idle escorts require same-tick newborn waypoint forecasts." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
-- "Mission operation base creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Mission research exceeds the supported discovery work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Mission script base targeting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Mission scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Mission site UFO follower repair exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Mission site activity forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Mission site custom counter forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Mission site despawn checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Mission site follower lookups exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Mission site marker forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Mission site research UFO link checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "New UFO escort movement exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "New UFO escort origin forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "New UFO escort selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "New UFO escorts require craft retarget forecasts." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
-- "New UFO retargeting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "New base hunting region forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "New base hunting supply waves require a live source forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
-- "Production accounting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Production and stock forecasts of the UFO retargeting inputs are not proven." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Production arrivals exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Production price scripts are not proven by a forecast." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
-- "Production staffing exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Random production history exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Research custom counters exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Research diary forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Research recovery exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Research score forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Retaliation mission cleanup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Retaliation target selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Soldier production exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO arrival follower checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO destination requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
-- "UFO escort movement exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO mission link requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
-- "UFO operation-base lookup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO retargeting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO retargeting with generated missions exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO site conversion exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO state requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
-- "UFO takeoff target lookup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO waypoint arrival requires mission simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
-- "UFO waypoint land selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 
 ## Invalid content or save input (the reference throws, crashes or misbehaves; ADR 0036 and earlier decision records hold the choices)
 
@@ -689,7 +536,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A despawning mission site has a UFO follower with no original waypoint to return to." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs`
 - "A destroyed UFO has no live mission count to release." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "A map block's inventory tile {pile} is outside the map." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
-- "A mission area can generate an invalid UFO waypoint." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
+- "A mission area can generate an invalid UFO waypoint." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs` (+1)
+- "A mission area can generate an invalid alien base position." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
 - "A mission location must be a [region, zone] pair." — `Oxce.Savegames/Oxce/OxceWorldSave.cs`
 - "A mission script reaches a mission, region or race the content does not define or cannot start." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
 - "A mission tried to use zone {zone}, but the region only defines {region.MissionZones.Count} zones." — `Oxce.Gameplay/Campaigns/World/WorldGeometry.cs`
@@ -698,7 +546,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A new campaign requires at least one geographic country." — `Oxce.Gameplay/Campaigns/CampaignFactory.cs`
 - "A new {marker} identity {id} is already held by another target." — `Oxce.Gameplay/Campaigns/World/CampaignWorldIdentityNamespaces.cs`
 - "A new {name} identity {id} is already held by another UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldIdentityNamespaces.cs`
-- "A newborn leader's follower is not a flying escort with a waypoint, which the reference does not make." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "A non-retaliation mission cannot expire while a base links it as retaliation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "A possible male recruit has no enabled callsign pool." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs`
 - "A primed spawn item spawns a unit, but the mod lists no ten alien item levels for the battle's month." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
@@ -706,30 +553,28 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A reinforcement wave that could deploy at the start or at the next change of turn would fail in the reference: the battle's reinforcements deployment, its units, race, alien item levels, item sets or weapon sets are missing from the mod, its data cannot be read or its quantity overflows, or the battle's block grids are too small for the map." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "A retaliation mission without waves cannot start." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "A retaliation region is not defined." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
+- "A retaliation region's mission region is not defined." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "A strategic event payload requires a base." — `Oxce.Gameplay/Campaigns/CampaignEvents.cs`
 - "A transfer must contain exactly one payload." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "A transferred craft follows the alien base, which a reference save cannot hold." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseCleanup.cs`
-- "A transformation cannot both clone a soldier and produce an item." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "A unit's armor or a map object refers to a line of fire template that LOFTEMPS.DAT lacks, where the reference's sight would throw." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "A world mission requires at least one alien race." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "A world mission requires at least one region." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "A {what} must reference a positive identity." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "A {what} position is not finite." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "A {what} position is outside the globe coordinate range." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
-- "Airborne craft coordinates are invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseCleanup.cs` (+1)
 - "Airborne craft fuel or takeoff state is out of range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
 - "Alien Deployment {name} not found." — `Oxce.Gameplay/Battles/BattleNextStage.cs`
 - "Alien base IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Alien base birth identity exceeds its saved sequence." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Alien base counters cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
-- "Alien base generation references an undefined alien mission." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBases.cs`
+- "Alien base generation references an undefined alien mission." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseGeneration.cs`
 - "Alien base generation requires a valid mission objective, operation and first wave." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseGeneration.cs`
 - "Alien base hunting cannot locate its source region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
 - "Alien base hunting references an undefined fallback region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
-- "Alien base hunting references an undefined mission." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs` (+1)
+- "Alien base hunting references an undefined mission." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
 - "Alien base hunting requires a valid mission and first wave." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
 - "Alien base hunting site mission has an invalid spawn zone." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
-- "Alien base hunting source identity is ambiguous." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
 - "Alien base hunting timeline has no entry for the current month." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
 - "Alien base mission cannot locate a player base region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseGeneration.cs`
 - "Alien base mission cannot locate its source base region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseGeneration.cs`
@@ -748,7 +593,9 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Alien mission IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Alien mission cannot expire while UFOs still reference it." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "Alien mission counters cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
-- "Alien mission interruption references undefined research." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionInterruption.cs` (+2)
+- "Alien mission interruption references undefined research." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionInterruption.cs`
+- "Alien mission wave spawning requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
+- "An arrival's kind is not defined." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "An intercepted UFO's race is not defined." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "An intercepted UFO's wave is not defined." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "An intercepting craft needs logistics state." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptions.cs`
@@ -761,15 +608,14 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Armor {unit.ArmorId} refers to line of fire template {template}, which {BattleVoxelData.VirtualPath} lacks." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs`
 - "Assigned project staff cannot be negative." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Base IDs cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignState.cs` (+1)
-- "Base coordinates must be finite." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Base detection inputs cannot be negative." — `Oxce.Gameplay/Campaigns/World/WorldDetection.cs`
 - "Base latitude must be in [-π/2, π/2]." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Base longitude must be in [0, 2π)." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Base module tile {x}, {y}, {z} lies past the last whole block of the {_map.Width}x{_map.Length} base defense map." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "Base objective hunting timer cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
 - "Base objective marker is another kind of target's type name." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
-- "Base objective references an unavailable deployment." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
-- "Base objective texture weights select an unavailable deployment." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
+- "Base objective references an unavailable deployment." — `Oxce.Gameplay/Campaigns/World/WorldObjectiveBaseSpawn.cs`
+- "Base objective texture weights select an unavailable deployment." — `Oxce.Gameplay/Campaigns/World/WorldObjectiveBaseSpawn.cs`
 - "Base personnel counts cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Battle generation needs the installation's terrain files, which the host has not attached." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "Battle item ID {highest} leaves no ID for the next item." — `Oxce.Gameplay/Battles/BattleStateItems.cs`
@@ -869,7 +715,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Cannot spawn mission site, invalid spawn zone." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteScripts.cs` (+1)
 - "Commendation level cannot be negative." — `Oxce.Gameplay/Campaigns/StartingCrewAssignment.cs`
 - "Corrupted save: a world mission references a missing alien base." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
-- "Craft auto-patrol coordinates are invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
 - "Craft coordinates must be finite." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
 - "Craft fuel consumption cannot be zero." — `Oxce.Gameplay/Campaigns/World/WorldFlight.cs`
 - "Craft fuel limit is undefined without a positive maximum speed." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -887,27 +732,28 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Craft {_craftRuleId} has no map block in group 0." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "Craft {_craftType} has no custom deployment point for soldier {soldier}." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Craft {_generated.CraftRuleId} has a deployment point without four values." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
+- "Craft {craft.Id} of base {owner.Id} flies to a target that is gone." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Crashed UFO cannot expire while a mission site references it." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "Default armor {pick} does not exist." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Deployment data has a negative alien rank {alienRank}." — `Oxce.Gameplay/Battles/Generation/AlienDeployment.cs`
-- "Destroyed UFO count exceeds its mission's live count." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDebriefing.cs` (+1)
+- "Destroyed UFO count exceeds its mission's live count." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDebriefing.cs`
 - "Detection inventory movement requires a nonnull destination." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
 - "Detection inventory movement requires missing cost {sourceInventory.Id} -> {targetInventory.Id}." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
 - "Detection script requires missing inventory {DetectionInventoryRole(name)}." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
 - "Direct mission site area is outside its spawn zone." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs`
-- "Direct mission site counters would reuse the identity of a living UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs`
 - "Direct mission site wave counters or trajectory are invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs`
 - "Dismantling construction time cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Duplicate alien base preservation keys." — `Oxce.Savegames/Oxce/OxceWorldSave.cs`
 - "Duplicate base ID '{id}'." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
-- "Duplicate craft identity was found." — `Oxce.Gameplay/Campaigns/CampaignState.cs` (+1)
+- "Duplicate craft identity was found." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Duplicate craft ownership across bases/transfers." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Duplicate extension ID '{manifest.Id}'." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "Duplicate research diary preservation keys." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs` (+2)
 - "Duplicate save field '{key}'." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Duplicate scheduled event preservation keys." — `Oxce.Gameplay/Campaigns/World/CampaignWorldEvents.cs` (+1)
-- "Duplicate soldier ID was found." — `Oxce.Gameplay/Campaigns/CampaignState.cs` (+1)
+- "Duplicate soldier ID was found." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Duplicate soldier ownership across bases/transfers." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
+- "Duplicate transfer IDs were found." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Duplicate {name} '{value}'." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Duplicate {name} were found." — `Oxce.Gameplay/Campaigns/CampaignState.cs` (+1)
 - "Earlier mission scripts can exhaust a required strategy region table." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
@@ -925,22 +771,22 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Extension-state value '{kind}' has inconsistent storage." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Extension-state version '{versionText}' is invalid." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Facility construction time cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
-- "Facility service values cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignServicing.cs` (+2)
+- "Facility item cost cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
+- "Facility service values cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignServicing.cs` (+1)
 - "Facility {facility.Id} at {facility.X}, {facility.Y} does not fit the {_map.Width}x{_map.Length} base defense map." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "Facility {facility.Id} map name '{rule.MapName}' is too short to number its blocks." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "Facility {facility.Id} verticalLevels leave no level to place." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "Fallback production values cannot be negative." — `Oxce.Gameplay/Campaigns/ProductionProgress.cs`
 - "Fixed weapon {weapon.ItemType} loads several layout ammo items from the craft inventory tile." — `Oxce.Gameplay/Battles/Generation/XcomCargo.cs`
 - "Generated event history contains an invalid name or count." — `Oxce.Gameplay/Campaigns/World/CampaignWorldEvents.cs`
-- "Immediate generated mission source identity is ambiguous." — `Oxce.Gameplay/Campaigns/World/CampaignWorldGeneratedWaves.cs`
-- "Infiltration country has no spawn areas." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInfiltration.cs` (+1)
+- "Immediate generated mission source identity is ambiguous." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
+- "Infiltration country has no spawn areas." — `Oxce.Gameplay/Campaigns/World/WorldInfiltration.cs`
 - "Initial world entry requires a valid UFO mission and trajectory." — `Oxce.Gameplay/Campaigns/World/CampaignWorldScheduling.cs`
 - "Invalid craft weapon maintenance values." — `Oxce.Gameplay/Campaigns/CraftServicing.cs`
 - "Invalid facility refund item." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Invalid or duplicate transfer ID." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Inventory {id} does not exist." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
-- "Item '{pair.Key}' has a non-positive quantity." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
-- "Item flight fuel refunds require a positive refuel rate." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs` (+1)
+- "Item flight fuel refunds require a positive refuel rate." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs`
 - "Item {id} cannot be equipped in the craft inventory ({craft.RuleId}, {craft.Id}): {quantity} left out." — `Oxce.Savegames/Oxce/OxceSaveMissingRules.cs`
 - "Item {item.ItemType} names ammo slot {slot}." — `Oxce.Gameplay/Battles/BattleReserve.cs` (+1)
 - "Item {itemType} does not exist." — `Oxce.Gameplay/Battles/BattleReserve.cs` (+4)
@@ -995,14 +841,13 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Mission operation base hunting timer cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs`
 - "Mission operation base identity is ambiguous." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionOperations.cs`
 - "Mission operation base marker is another kind of target's type name." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs`
-- "Mission operation references an unavailable alien base deployment." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs`
+- "Mission operation references an unavailable alien base deployment." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionOperations.cs`
 - "Mission script cannot locate a valid player base region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
-- "Mission script strategy cannot refresh an empty region distribution." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
-- "Mission script strategy has no table for its selected region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
+- "Mission script strategy has no table for its selected region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs` (+1)
 - "Mission script strategy references an unavailable region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
-- "Mission scripts share label {script.Label}." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
+- "Mission scripts share label {label}." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
 - "Mission site IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
-- "Mission site UFO reactivation requires a dormant UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs`
+- "Mission site deployment {id} does not exist." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs`
 - "Mission site marker is another kind of target's type name." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs`
 - "Mission site texture {area.Texture} does not exist." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs`
 - "Mission site timer cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs`
@@ -1015,9 +860,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Monthly world accounting requires a known soldier armor rule." — `Oxce.Gameplay/Campaigns/CampaignWorldMonthlyContext.cs`
 - "Monthly world score history is inconsistent." — `Oxce.Gameplay/Campaigns/CampaignWorldMonthlyContext.cs` (+1)
 - "Multiple mission sites reference the same dormant UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
-- "New base hunting cannot locate every possible source region." — `Oxce.Gameplay/Campaigns/World/WorldGenerationRegions.cs`
-- "New base hunting's source region runs past a second pole or outside the coordinate range." — `Oxce.Gameplay/Campaigns/World/WorldGenerationRegions.cs`
-- "New base objective hunting names a mission with no waves." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
 - "No starting-base template is available for {request.Difficulty}." — `Oxce.Gameplay/Campaigns/CampaignFactory.cs`
 - "OXCE save '{key}' must be a sequence." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "OXCE save '{name}' must be a mapping." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
@@ -1030,13 +872,12 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Production progress values cannot be negative." — `Oxce.Gameplay/Campaigns/ProductionProgress.cs`
 - "Production references an unresolved item or craft." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Production references an unresolved person type." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
-- "Production rule contains an unsupported negative value." — `Oxce.Gameplay/Campaigns/CampaignProductionStaffingForecast.cs` (+1)
+- "Production rule contains an unsupported negative value." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Production values cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Random production references an invalid item quantity or ID." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Random starting soldiers were requested but no soldier type is eligible." — `Oxce.Gameplay/Campaigns/CampaignFactory.cs`
 - "Required arc research '{id}' does not exist." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Required event '{candidate.Id}' does not exist." — `Oxce.Gameplay/Campaigns/World/WorldEventScriptSelection.cs`
-- "Required event '{choice.Id}' does not exist." — `Oxce.Gameplay/Campaigns/World/CampaignWorldEventScripts.cs`
 - "Required state for managed extension '{record.ExtensionId}' could not be restored." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "Research diary date exceeds its unsigned range." — `Oxce.Savegames/Oxce/OxceResearchDiarySave.cs`
 - "Research diary date requires three unsigned values." — `Oxce.Savegames/Oxce/OxceResearchDiarySave.cs`
@@ -1047,7 +888,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Research project values cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Retaliation assault spawning requires a UFO rule." — `Oxce.Gameplay/Campaigns/World/CampaignWorldRetaliationSpawning.cs`
 - "Retaliation assault spawning requires a source trajectory." — `Oxce.Gameplay/Campaigns/World/CampaignWorldRetaliationSpawning.cs`
-- "Retaliation assault spawning requires the assault trajectory." — `Oxce.Gameplay/Campaigns/World/CampaignWorldRetaliationSpawning.cs` (+1)
+- "Retaliation assault spawning requires the assault trajectory." — `Oxce.Gameplay/Campaigns/World/CampaignWorldRetaliationSpawning.cs`
 - "Route node {node.Id} is at index {index}." — `Oxce.Gameplay/Battles/BattleState.cs`
 - "Route node {node.Id} is outside the map." — `Oxce.Gameplay/Battles/BattleState.cs`
 - "Route node {node.Id} links to {link}, which is no node of the map." — `Oxce.Gameplay/Battles/BattleState.cs` (+1)
@@ -1063,9 +904,9 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Site mission script has no valid mission distribution." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteScripts.cs` (+1)
 - "Site mission script references an unavailable region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteScripts.cs`
 - "Site mission script region listing and selection timelines disagree." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteScripts.cs`
+- "Site script generated a mission outside its candidate list that has no valid area." — `Oxce.Gameplay/Campaigns/World/WorldMissionSiteSelection.cs`
 - "Site script has no selectable candidate region." — `Oxce.Gameplay/Campaigns/World/WorldMissionSiteSelection.cs` (+1)
 - "Soldier armor must be resolved before transfer or dismissal." — `Oxce.Gameplay/Campaigns/CampaignRecruitment.cs`
-- "Soldier arrival requires complete personal state." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Soldier assignments must be resolved before moving or selling craft." — `Oxce.Gameplay/Campaigns/CampaignCrafts.cs`
 - "Soldier generation has inverted stat bounds." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs`
 - "Soldier personal state is required for transfer or dismissal." — `Oxce.Gameplay/Campaigns/CampaignRecruitment.cs`
@@ -1076,13 +917,13 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Soldier {soldier.Id} has no personal state." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Soldier {soldier.Id} wears unknown armor {personal.Armor}." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Something is wrong with your base, check your log file for additional information." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
-- "Starting item quantities must be positive." — `Oxce.Gameplay/Campaigns/CampaignFactory.cs`
 - "Strategic event {kind} '{id}' is not defined." — `Oxce.Gameplay/Campaigns/CampaignEvents.cs`
 - "Strategic script listing requires a nonempty timeline." — `Oxce.Gameplay/Campaigns/World/WorldScriptSelection.cs`
 - "Strategic script timeline has no entry for the requested month." — `Oxce.Gameplay/Campaigns/World/WorldScriptSelection.cs`
 - "Terrain file {path} is missing." — `Oxce.Gameplay/Battles/Terrain/BattleTerrainLoader.cs`
 - "Terrain {terrain.Id} has no civilian types for the deployment's civilians." — `Oxce.Gameplay/Battles/Generation/CivilianDeployment.cs`
 - "Terrain {terrain.Id} refers past its data sets and has no blank object to use." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
+- "The UFO of an expiring mission site already flies or is destroyed." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSites.cs`
 - "The X-COM units have no craft inventory tile." — `Oxce.Gameplay/Battles/Generation/XcomCargo.cs`
 - "The active mod set must contain its master." — `Oxce.Savegames/Oxce/OxceSaveContracts.cs`
 - "The alien base's race does not exist, so it has no base custom deployment to land on (the reference crashes there)." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -1093,6 +934,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The campaign mod list must contain distinct non-empty IDs." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The campaign mod list must contain its master." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The content has no tags for the script type '{ownerType}'." — `Oxce.Gameplay/Campaigns/SoldierNodeReader.cs`
+- "The counter '{pair.Key}' must be positive." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
+- "The days passed cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The deployment request names no alien deployment to generate a battle from." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The deployment request records no ammo for vehicle {vehicle}, and its craft no longer carries its vehicles." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "The deployment request's base {request.BaseId} no longer exists." — `Oxce.Gameplay/Battles/BattleGenerator.cs` (+1)
@@ -1106,6 +949,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The mod has no STR_GROUND inventory." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs` (+1)
 - "The mod has no ten alien item levels for month {month}." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
 - "The mod's {zero} is zero, and the promotions divide by it." — `Oxce.Gameplay/Battles/BattleDebriefingStatistics.cs`
+- "The months passed cannot be less than -1." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The new stage has no craft inventory tile for the items that came along." — `Oxce.Gameplay/Battles/BattleNextStagePlacement.cs`
 - "The reference purchase path cannot divide by a zero adjusted price." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "The reference purchase path cannot divide by a zero hire price." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
@@ -1117,6 +961,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The save's header has a turn and no mission." — `Oxce.Savegames/Oxce/OxceSaveHeader.cs`
 - "The starting base's location is no place on the globe." — `Oxce.Gameplay/Campaigns/CampaignFactory.cs`
 - "The step limit is below zero, or the rest of the walk is none that the host tells: a direction that does not exist, more steps than the map has tiles, a way of moving that is not decided, a facing kept without a strafe, or a number of enemies seen that the unit has not seen this turn." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
+- "The stores hold an entry of 0 of '{rules.Items.GetExternalId(pair.Key)}'." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
+- "The {kind} '{id}' is not defined." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
 - "The {kind} version '{value}' is invalid." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "The {name} must be an object." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "The {script.ParserName} script of {script.OwnerId} is not run, its default is: {why}." — `Oxce.Gameplay/Battles/BattlePresentationScripts.cs`
@@ -1128,21 +974,20 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Transfer kind or quantity is invalid." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Transfer payload does not match its kind." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Transferred crew must travel with its assigned craft." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
-- "Transformation transfer time cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "UFO altitude '{ufo.Altitude}' is not a reference altitude." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "UFO base detection requires a valid mission link." — `Oxce.Gameplay/Campaigns/World/CampaignWorldBaseDetection.cs`
 - "UFO counters cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
+- "UFO destination requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "UFO dispatch requires its stable unique identity." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
-- "UFO forecast requires a mission link." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionInterruption.cs`
 - "UFO hunting or escort state requires a valid original waypoint." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHunting.cs`
-- "UFO site follower craft cannot change destination." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfoSiteFollowers.cs`
-- "UFO speed is invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldConditionalLeaderFlight.cs` (+2)
+- "UFO mission link requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
+- "UFO speed is invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "UFO status is invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "UFO trajectory '{ufo.TrajectoryId}' has no waypoint {ufo.TrajectoryPoint}." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "UFO unique IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
+- "UFO waypoint arrival requires mission simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "UFO {_inputs.CustomUfo} does not exist." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "UFO {_ufoType} has no map block in group 0." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
-- "Undelivered transfer arrival requires positive remaining hours." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs` (+1)
 - "Unit generator encountered an error: custom craft deployment failed." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Unit {type} does not exist." — `Oxce.Gameplay/Battles/BattleState.cs`
 - "Unit {type} has no armor." — `Oxce.Gameplay/Battles/BattleState.cs`
@@ -1155,11 +1000,10 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Unsupported extension-state JSON kind '{element.ValueKind}'." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Unsupported extension-state document schema." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Vehicle '{vehicle.RuleId}' has no vehicle armor." — `Oxce.Gameplay/Campaigns/StartingCrewAssignment.cs`
-- "Vehicle ammunition slot is outside the reference range." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs`
-- "Vehicle dimensions must be nonnegative and size must be positive." — `Oxce.Gameplay/Campaigns/StartingCrewAssignment.cs`
+- "Vehicle dimensions must be nonnegative." — `Oxce.Gameplay/Campaigns/StartingCrewAssignment.cs`
 - "Vehicle item {itemId} has no vehicle unit." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
-- "Vehicle item {vehicleItem} names ammo slot {slot}, which it does not have." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
 - "Waypoint IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
+- "What the transformation makes does not exist." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "but this host provides {ManagedExtensionApi.Current}." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "the extension was not loaded." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "{caller} random damage requires a null profile or null state." — `Oxce.Gameplay/Campaigns/World/WorldDetectionDamageQueries.cs`

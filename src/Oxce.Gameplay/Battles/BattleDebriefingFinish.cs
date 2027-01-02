@@ -40,7 +40,7 @@ internal sealed partial class BattleDebriefing
             if (quantity <= 0 || !_campaign.Options.CanSellLiveAliens && item.Value.IsAlien) continue;
             if (item.Value.VehicleArmor is not null)
             {
-                if (VehicleClipAmmo(item.Value) is { } ammo) original[_rules.Items.GetExternalId(ammo)] = original.GetValueOrDefault(_rules.Items.GetExternalId(ammo)) + 1000000;
+                if (CraftLogistics.VehicleClip(item.Value) is { } ammo) original[_rules.Items.GetExternalId(ammo)] = original.GetValueOrDefault(_rules.Items.GetExternalId(ammo)) + 1000000;
                 continue;
             }
             quantity -= original.GetValueOrDefault(item.Id);

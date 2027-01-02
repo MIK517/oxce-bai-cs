@@ -39,15 +39,4 @@ public sealed class StrategicWorldOptionalBaseCappedEscortTests
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
             "Craft speed exceeds the supported range.");
     }
-
-    [Fact]
-    public void EquivalentReturnDependencyScansRetainTheirAggregateWorkLimit()
-    {
-        var content = StrategicWorldOptionalBaseCraftTests.Content(itemFuel: true);
-        var initial = StrategicWorldOptionalBaseSpeedCraftTests.Snapshot(content, 17, true, 0);
-        var craft = initial.Bases[0].Crafts[0];
-        initial = initial with { Bases = [initial.Bases[0] with { Crafts = Enumerable.Range(1, 1100).Select(id => craft with { Id = id }).ToArray() }] };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien base activity and sight checks exceed the supported work limit.");
-    }
 }

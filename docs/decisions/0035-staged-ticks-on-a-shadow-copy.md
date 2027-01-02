@@ -1,6 +1,9 @@
 # 0035: Staged ticks on a shadow copy
 
-Status: accepted for Phase 6 branch 6 (2026-10-17).
+Status: accepted for Phase 6 branch 6 (2026-10-17). Since Phase 8 branch 6 a shadow is adopted or thrown away whole: every tick of ten
+minutes and longer is promoted, and a five-second one by a test of its events ([ADR 0058](0058-longer-ticks-on-a-shadow.md)).
+No preflight but that of the clock is left, and so no stage points. "Shadow copy", "Completeness of the copy" and "Promotion" below say what the
+code does; "Problem", "The stages of Phase 6" and "Consequences" record why the shadow was made.
 
 ## Problem
 
@@ -28,48 +31,38 @@ boundaries themselves: the boundary reasons live only in the preflight.
 
 ## Decision
 
-A tick that contains a stage point is preflighted in stages. Every stage is checked by the existing
-preflights, used as designed, on the state that stage really starts from.
-
-- **Stage points.** A stage point falls between two trigger levels of the fallthrough. There are
-  two: after the month handlers (the rest of the tick is checked with `highest = OneDay`), and after
-  the half-hour handlers when an event payload is due (the rest with `highest = TenMinutes`). The
-  event handler is the last half-hour handler, so both points fall on level boundaries. Handlers
-  before the first stage point are checked by the ordinary preflight with the tick's real
-  `highest`. That check is conservative for the later levels: stage two checks them again.
-- **Shadow copy.** To check a later stage, the campaign is copied into a shadow: the save-neutral
-  snapshot restored with `CampaignState.Restore`, and the transient state that saves drop, which each
-  capability copies through a named `Transient` registration. It also gets the same selected speed. The shadow first repeats the
-  tick's own preflight, because execution reads the pass that preflight builds, then runs the handlers
-  down to each stage point and preflights the rest of the tick there. It is discarded, together with its
-  notifications.
-- **Random state.** The shadow draws from the campaign's own random source, and the source's state is
-  put back when the shadow is done (`IStatefulRandomSource.Restore`, the same contract saves use). The
-  real tick then draws exactly the values the shadow drew. A shadow never runs five-second handlers or
-  dogfight steps, so the interception objects it shares with the original are only read.
-- **Real tick.** If any shadow stage refuses, time stops before the tick with that reason and the
-  real campaign is untouched, random state included. Otherwise the real tick runs. At each stage
-  point it computes the remaining preflight again on real state, because execution reads that
-  pass. The result must agree with the shadow's; a mismatch is a determinism defect. It throws, and
-  because the higher levels have already run, the campaign refuses every later command.
-- **No rollback.** The real campaign never runs a handler it may have to undo. Speculative work
-  happens only on the shadow, which is an exact copy and has no observable effects. This amends the
-  Phase 6 plan rule for exact shadow staging only: the shared random source is put back to the state it
-  had before the shadow drew, and no real draw happens in between. That relies on `State` and `Restore`
-  capturing all of a source's state, which `IStatefulRandomSource` now requires. Probabilistic guesses,
-  partial undo of real state and any other rewinding of the random source stay forbidden.
-- **Completeness of the copy.** Anything a handler or preflight reads must be in the snapshot or in
+- **Shadow copy.** The campaign is copied into a shadow: the save-neutral snapshot restored with `CampaignState.Restore`, and the
+  transient state that saves drop, which each capability copies through a named `Transient` registration. It also gets the same selected speed.
+- **Random state.** The shadow draws from the campaign's own random source. If the tick is refused, the source's state is put back to what it
+  was before the shadow drew (`IStatefulRandomSource.Restore`, the same contract saves use), and no other draw happens in between. That relies on
+  `State` and `Restore` capturing all of a source's state, which `IStatefulRandomSource` requires.
+- **No rollback.** The real campaign never runs a handler it may have to undo. Work that may fail happens only on the shadow, which is an
+  exact copy and has no observable effects. This amends the Phase 6 plan rule for exact shadow copies only: probabilistic guesses, partial
+  undo of real state and any other rewinding of the random source stay forbidden.
+- **Completeness of the copy.** Anything a handler reads must be in the snapshot or in
   the declared transient capture. A capability that adds state outside both must add it to the
-  transient capture. A test-only mode (`CampaignState.StageEveryTick`; `OXCE_VERIFY_STAGING=1` turns it
-  on for a whole test run) stages every tick above five seconds after its highest level. The test
-  assemblies always compare each shadow's snapshot with the original's when the shadow is created and at
-  every stage point (`CampaignState.VerifyStagedSnapshots`), so a staged tick in any test checks that the
-  shadow started from and reached the real state; dedicated tests compare staged and direct runs,
-  events and final snapshots included. Tests that measure the cost of unstaged ticks or record every
-  random draw turn the mode off for themselves. The transient state each capability copies is listed in
+  transient capture. The staged mode, for tests alone (`CampaignState.StageEveryTick`; `OXCE_VERIFY_STAGING=1` turns it
+  on for a whole test run), promotes the five-second ticks without an event too: every one on the fixtures, a part of
+  them on the private saves ([ADR 0058](0058-longer-ticks-on-a-shadow.md#the-test-switch-and-the-staged-mode)). The test
+  assemblies compare a new shadow's snapshot with the original's (`CampaignState.CompareNewShadows`): the first two of
+  each campaign, in the staged mode all. Both are compared as they are, lists in their order and with no load in between, so a
+  part that `Restore` drops shows, as long as the snapshot has it; state in neither the snapshot nor a transient copy does not. That a shadow ends where the campaign would is checked against runs that make
+  none (the level "none"), events and final snapshots included. Tests that measure the cost of ticks, ask what a five-second tick does on the
+  campaign itself or record every random draw turn the mode off for themselves. The transient state each capability copies is listed in
   the [branch 6 status](../strategic-campaign-cycle-status.md#s2--staged-ticks-2026-10-17).
 
+## The stages of Phase 6
+
+Gone: the discarded shadow in Phase 8 branch 6 S3, the stage points in S14. A tick with a stage point was preflighted in stages, each by the
+forecasts of that time on the state that the stage really started from. There were two points, after the month handlers and after the half hour when
+an event payload was due. The shadow ran the handlers down to each and preflighted the rest there, and was then thrown away; the real tick ran the
+same again and repeated each check, as its handlers read the pass that the preflight built. From branch 6 S3 to S13 the points were rechecked on the promoted
+tick's own shadow. They went when their checks asked only what holds the clock: nothing that a tick's level opens holds the rest of the same tick
+([S14's record](../strategic-promotion-status.md#s14--what-is-left-made-plain-2027-01-01)).
+
 ## Consequences
+
+Of the stages, as Phase 6 had them:
 
 - The `MonthBoundary` and `EventPayloadReason` refusals can be lifted without month-effect
   forecasts. A later handler that cannot handle a month outcome refuses through its ordinary
@@ -96,44 +89,43 @@ preflights, used as designed, on the state that stage really starts from.
 
 ## Promotion
 
-Accepted for Phase 7 branch 8 (S12, 2026-12-06), as [ADR 0038](0038-battle-aggregate.md) decided. The shadow also carries the
-named restrictions that a forecast cannot prove.
+Accepted for Phase 7 branch 8 (S12, 2026-12-06), as [ADR 0038](0038-battle-aggregate.md) decided. It was made for the restrictions
+that a forecast could not prove, and carries every longer tick since Phase 8 branch 6.
 
-- **The mark.** A restriction is registered with `CampaignCapabilityRegistry.Restriction`. Its reason is an unproven mark, not a
-  refusal: the preflight goes on to the later checks (a hard refusal still stops the tick) and builds the pass execution reads.
-  A tick with no mark is checked and run as before, with no extra allocation.
-- **The promoted tick.** A tick with a mark is not run on the real campaign. A shadow is made (the copy above), repeats the
-  tick's preflight and runs every level, the five-second one included, with each stage point's recheck on its own state. A
-  failing recheck refuses the tick; it does not fault the campaign, which the shadow alone has run.
+- **The level** (Phase 8 branch 6). A tick whose highest level is [ten minutes](0058-longer-ticks-on-a-shadow.md#the-level-is-ten-minutes)
+  or longer is promoted, and a five-second one by
+  [a test of its events](0058-longer-ticks-on-a-shadow.md#a-five-second-tick-is-promoted-by-a-test-of-its-events). The
+  campaign checks only what holds the clock, once before the tick.
+- **The promoted tick.** It is not run on the real campaign. A shadow is made (the copy above) and runs every level, the five-second one
+  included. It is asked no check: each handler checks what it does, where it does it.
 - **Adoption.** If the handlers complete, the campaign takes the shadow's state: its clock and counters, histories, graph and
-  every capability's state (each is restored from the shadow's capture, the shadow having passed the validators first; a shadow
-  that fails them refuses the tick), its transient state (the copy runs from the shadow to the campaign) and its notifications. The random source is the one the
+  every capability's state and its notifications. The shadow passes the validators first; one that fails them refuses the tick. Nobody
+  uses the shadow afterwards, so its state is moved, not captured and restored (Phase 8 branch 6 S1, [ADR 0058](0058-longer-ticks-on-a-shadow.md)):
+  a capability with state registers an `Adopt` that takes over all that its `Restore` and `Transient` do, and one that has state but no
+  `Adopt` does not install. An open logistics quote belongs to its actor and stays the campaign's. The random source is the one the
   shadow shared, so it is already where the tick left it. The real campaign never ran the tick, so nothing is undone and
   "no rollback" holds.
 - **Refusal.** A handler that meets a case it cannot run throws `UnsupportedTickException` (an `InvalidDataException` or an
   `OverflowException` refuses the same way). The tick is refused with the reason, before it, with the campaign untouched and the
-  random source put back, as for a staged refusal. A defect (any other exception) is not refused: the random source is put
+  random source put back. A defect (any other exception) is not refused: the random source is put
   back and the exception reaches the host.
 - **Shared state.** A shadow shares no state a promoted tick changes. The `PromotionGuard` a capability could register for such
   state (its mark then stayed a refusal) had no user since the branch 8 audit (X-H2) and is
   gone (Phase 8 branch 1 S17): the world copies its open and pending interceptions to the shadow, each with its craft, one copy of each
-  UFO and its step view bound to the shadow (`CopyInterceptionsTo`), so a promoted tick plays with every dogfight minimized as the
+  UFO and a step view of the shadow, which reads the shadow's own windows (`CopyInterceptionsTo`), so a promoted tick plays with every dogfight minimized as the
   reference's timer does (`GeoscapeState.cpp:778-786`), a refused one leaves the campaign's windows as they were, and adoption
   copies the shadow's windows back bound to the campaign. Everything a tick leaves on the shadow is handed over, so none is refused after it
   ran (the `AdoptionGate` that did so had no user since S15e and is gone). The base-defense window,
-  which parks its UFO with no destination and is not saved, is handed over with the live UFO record (`CopyTransientTo` copies
-  the window; the shadow's validation lets that one UFO have no destination). A mark found after a stage point of a tick that
-  had none is a refusal, as before.
-  Adoption gives the campaign its own copy of each base so the capabilities' restore does not rewrite the shadow's live craft
-  destinations before the transient copy puts them back.
+  which parks its UFO with no destination and is not saved, is handed over with the live UFO record (`MoveTo` moves
+  the record and copies the window with `CopyWindowsTo`; the shadow's validation lets that one UFO have no destination, and one that is crashed or destroyed, since a shot down UFO loses
+  its own, `DogfightState.cpp:1171`, which no save shows).
+  Adoption gives the campaign its own copy of each base.
   The test-only counter `CampaignState.PromotedTicks` (an `AsyncLocal`, so per test flow and no process-wide state) counts the
   adopted ticks for `AssertTimePromoted`; the simulation increments it and reads nothing from it.
-- **Forecasts kept (S14).** Amended by [ADR 0048](0048-forecast-budgets-and-promotion.md) (Phase 8): an exhausted
-  work budget is a mark, and branch 6 deletes the forecasts of half-hour and longer ticks.
-  The production stock, craft and staffing forecasts stay, with their refusals for what they bound
-  exactly (ranges, identities, work), because a tick they prove is not marked and so skips the shadow copy: the plan row's
-  "deleted" meant their unproven cases. Those 17 cases return one mark (`ForecastLimits.RetargetingInputsUnproven`) and the tick
-  runs on the shadow with the crafts as they stand; an exact forecast is not rebuilt for them.
+- **Forecasts kept.** None of a tick. Three proofs stay for callers that are no tick, and one check before a command removes a craft, all
+  by literal bounds ([ADR 0058](0058-longer-ticks-on-a-shadow.md#no-budgets-and-no-marks)). Phase 7 had kept the forecasts of production, crafts and staffing for
+  what they bound exactly, and [ADR 0048](0048-forecast-budgets-and-promotion.md) had made their budgets marks; branch 6 deleted them family by family (S6 to S13).
 - **Cost.** One shadow copy and one adoption per promoted tick: 0.4-2.0 ms and 0.1-0.8 ms on the staged saves (Debug build,
   [status record](../battle-scripts-corpus-status.md#s12-shadow-promotion-the-mechanism-2026-12-06)). Ordinary ticks are
-  unchanged. The shadow is not profiled (`CampaignTimeProfile` records a promoted tick's preflight only).
+  unchanged. `CampaignTimeProfile` records a promoted tick's copy, handlers, validators and adoption;
+  the present numbers are in the [baselines](../performance-baselines.md#the-days-with-a-runtime-that-compiles-nothing-more-phase-8-branch-6-s18-2027-01-01).

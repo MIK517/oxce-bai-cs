@@ -163,19 +163,24 @@ public sealed class HostClockTests
         Assert.True(host.Clock.Running);
     }
 
-    private sealed class Faulty(CampaignState campaign, Func<ICampaignCommand, bool> fault) : IActorCommandTarget
+    private sealed class Faulty(CampaignState campaign, Func<ICampaignCommand, bool> fault, Type error) : IActorCommandTarget
     {
         public CampaignCommandResult Execute(ICampaignCommand command) => Execute(PlayerId.Host, command);
 
         public CampaignCommandResult Execute(PlayerId actor, ICampaignCommand command) =>
-            fault(command) ? throw new InvalidOperationException("boom") : campaign.Execute(command);
+            fault(command) ? throw (Exception)Activator.CreateInstance(error, "boom")! : campaign.Execute(command);
     }
 
-    [Fact]
-    public void AFailureInAHostStepHaltsTheClockOrTheDogfightAndReachesTheClientAsANotice()
+    [Theory]
+    [InlineData(typeof(InvalidOperationException))]
+    [InlineData(typeof(InvalidDataException))]
+    [InlineData(typeof(OverflowException))]
+    [InlineData(typeof(ArgumentException))]
+    [InlineData(typeof(KeyNotFoundException))]
+    public void AFailureInAHostStepHaltsTheClockOrTheDogfightAndReachesTheClientAsANotice(Type error)
     {
         var (_, campaign, world) = StrategicInterceptionTests.Create();
-        var host = new CampaignSession(new Faulty(campaign, static command => command is AdvanceCampaignTime), campaign, static () => TimeSpan.Zero);
+        var host = new CampaignSession(new Faulty(campaign, static command => command is AdvanceCampaignTime, error), campaign, static () => TimeSpan.Zero);
         host.UseQueries(campaign);
         using var local = host.Attach(PlayerId.Local);
         Assert.Empty(local.TakeHostNotices());
@@ -189,7 +194,7 @@ public sealed class HostClockTests
 
         // A failing dogfight step is a notice too and does not halt the clock.
         StrategicInterceptionTests.Start(campaign, world);
-        var dogfightHost = new CampaignSession(new Faulty(campaign, static command => command is AdvanceInterceptions), campaign, static () => TimeSpan.Zero);
+        var dogfightHost = new CampaignSession(new Faulty(campaign, static command => command is AdvanceInterceptions, error), campaign, static () => TimeSpan.Zero);
         dogfightHost.UseQueries(campaign);
         using var watcher = dogfightHost.Attach(PlayerId.Local);
         watcher.TakeHostNotices();

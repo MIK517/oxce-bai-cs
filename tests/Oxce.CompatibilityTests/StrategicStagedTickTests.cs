@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
@@ -9,68 +8,62 @@ using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// Branch 6 S2 (ADR 0035): a tick with a stage point preflights the rest of the tick on a shadow copy that has run
-/// the handlers down to the stage level. A refusal there stops time before the tick with the campaign and its
-/// random state untouched; otherwise the real tick runs and its own recheck agrees. The test assemblies also compare
-/// every shadow's snapshot with the original's (<see cref="CampaignState.VerifyStagedSnapshots"/>).
+/// The staged mode (<c>OXCE_VERIFY_STAGING=1</c>; ADR 0058, "The test switch and the staged mode"): every five-second
+/// tick runs on an adopted shadow too, each shadow compared with its campaign (<see cref="CampaignState.CompareNewShadows"/>),
+/// and a run ends as one that never made a shadow. On real mods only a part of the five-second ticks is promoted.
 /// </summary>
 public sealed class StrategicStagedTickTests
 {
-    private const string Refusal = "Test stage refusal after the day handlers.";
-
     [Fact]
-    public void ARefusalAfterTheStagePointStopsBeforeTheTickWithNothingChanged()
+    public void TheStagedModePromotesAndComparesEveryTickAndLeavesARunUnchanged()
     {
+        // Three hours of a landed UFO's lifecycle around midnight, and a tick more: with an even number of adoptions, one
+        // that turned a list round would undo itself.
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var snapshot = CreateLifecycleSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 23, 59, 55) };
-        var campaign = WithDayStage(content, snapshot, refuseAfterDay: snapshot.DaysPassed + 1);
-        var before = campaign.Capture();
+        var snapshot = CreateLifecycleBesideMissions(content, new CampaignTime(1, 1, 1, 1999, 22, 30, 0));
+        const int ticks = 3 * 720 + 1;
+        var (direct, directEvents) = Play(content, snapshot, ticks, CampaignState.NeverPromoted);
+        CampaignState.StageEveryTick = true;
+        Assert.Equal(CampaignTimeTrigger.FiveSeconds, CampaignState.PromotedFrom);
+        var (promoted, compared) = (CampaignState.PromotedTicks, CampaignState.ShadowComparisons);
 
-        var result = campaign.Execute(new AdvanceCampaignTime(3));
+        var (staged, stagedEvents) = Play(content, snapshot, ticks, CampaignState.PromotedFrom);
 
-        Assert.Equal(0, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
-        Assert.Equal(Refusal, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-        Assert.Equal(before.RandomState, campaign.Random.State);
-    }
-
-    [Fact]
-    public void WhenTheShadowPassesTheRealTickRunsAndItsRecheckAgrees()
-    {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var snapshot = CreateLifecycleSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 23, 59, 55) };
-        var staged = WithDayStage(content, snapshot, refuseAfterDay: -1);
-        var direct = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState));
-        var stagedBefore = CampaignState.StagedTicksOnThisThread;
-
-        Unstaged(() => AdvanceUnblocked(staged, 3));
-        var stagedTicks = CampaignState.StagedTicksOnThisThread - stagedBefore;
-        Unstaged(() => AdvanceUnblocked(direct, 3));
-
-        Assert.Equal(1, stagedTicks);
-        Assert.Equal(snapshot.DaysPassed + 1, staged.DaysPassed);
-        Assert.Equivalent(direct.Capture(), staged.Capture(), strict: true);
-    }
-
-    [Fact]
-    public void StagingEveryTickLeavesARunUnchanged()
-    {
-        // Two days of a landed UFO's lifecycle, every tick above five seconds staged on a shadow copy.
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var snapshot = CreateLifecycleSnapshot(content);
-        var direct = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState));
-        var staged = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState));
-        const int ticks = 2 * 24 * 720;
-        List<string> directEvents = [];
-        Unstaged(() => directEvents = Run(direct, ticks));
-        var stagedBefore = CampaignState.StagedTicksOnThisThread;
-        var stagedEvents = Staged(() => Run(staged, ticks));
-
-        // Every ten-minute boundary of the two days is staged.
-        Assert.Equal(2 * 24 * 6, CampaignState.StagedTicksOnThisThread - stagedBefore);
-        Assert.Equal(snapshot.Time.Day + 2, staged.Time.Day);
+        Assert.Equal((ticks, ticks), (CampaignState.PromotedTicks - promoted, CampaignState.ShadowComparisons - compared));
+        Assert.Equal(snapshot.Time.Day + 1, staged.Time.Day);
         Assert.Equal(directEvents, stagedEvents);
-        Assert.Equivalent(direct.Capture(), staged.Capture(), strict: true);
+        Assert.Equal([3, 2], staged.Capture().World.Missions.Select(static mission => mission.Id));
+        AssertSameState(direct.Capture(), staged.Capture());
+        Assert.Equal(direct.Random.State, staged.Random.State);
+    }
+
+    [Fact]
+    public void OnARealModTheStagedModePromotesAPartOfTheFiveSecondTicksAndEveryLongerOne()
+    {
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var snapshot = CreateLifecycleBesideMissions(content, new CampaignTime(5, 1, 1, 1999, 0, 0, 0));
+        const int ticks = 720;
+        var (direct, directEvents) = Play(content, snapshot, ticks, CampaignState.NeverPromoted);
+        CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
+        CampaignState.StageEveryTick = true;
+        Dictionary<FiveSecondEvent, int> events = [];
+        CampaignState.FiveSecondEvents = events;
+        var promoted = CampaignState.PromotedTicks;
+
+        var (staged, stagedEvents) = Play(content, snapshot, ticks, CampaignState.PromotedFrom);
+
+        // The hour's six ten-minute boundaries, of its other ticks the 97th, 194th and so on to the 679th, and those in which the
+        // UFO lifts or arrives.
+        const int due = 4;
+        Assert.Equal(due, events.Where(static pair => pair.Key != FiveSecondEvent.None).Sum(static pair => pair.Value));
+        Assert.Equal(6 + 7 + due, CampaignState.PromotedTicks - promoted);
+        Assert.Equal(directEvents, stagedEvents);
+        AssertSameState(direct.Capture(), staged.Capture());
+        // Without the mode the same share changes nothing: the ten-minute boundaries and the events alone.
+        CampaignState.StageEveryTick = false;
+        promoted = CampaignState.PromotedTicks;
+        Play(content, snapshot, ticks, CampaignState.PromotedFrom);
+        Assert.Equal(6 + due, CampaignState.PromotedTicks - promoted);
     }
 
     [Fact]
@@ -87,54 +80,44 @@ public sealed class StrategicStagedTickTests
 
         Assert.True(Ufo(campaign).DetectionAlertIgnored);
         Assert.True(Ufo(shadow).DetectionAlertIgnored);
-        Assert.Equivalent(campaign.Capture(), shadow.Capture(), strict: true);
+        AssertSameState(campaign.Capture(), shadow.Capture());
 
         static CampaignWorldTarget Ufo(CampaignState state) =>
             Assert.Single(state.GetQuery<ICampaignWorldQuery>()!.QueryWorld().Targets, static target => target.Kind == WorldTargetKind.Ufo);
     }
 
-    private static List<string> Run(CampaignState campaign, int ticks)
+    /// <summary>A landed UFO, and two missions that wait: their order in the list is state, which one alone cannot show.</summary>
+    private static CampaignSnapshot CreateLifecycleBesideMissions(RuntimeContent content, CampaignTime time)
     {
-        var events = new List<string>();
-        while (ticks > 0)
+        var lifecycle = CreateLifecycleSnapshot(content);
+        return lifecycle with
         {
-            var result = campaign.Execute(new AdvanceCampaignTime(ticks));
-            Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
-            events.AddRange(result.Events.Select(static e => e.GetType().Name + JsonSerializer.Serialize(e, e.GetType())));
-            var advanced = Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount;
-            Assert.InRange(advanced, 1, ticks);
-            ticks -= advanced;
-        }
-        return events;
+            Time = time,
+            World = lifecycle.World with
+            {
+                Missions = [.. lifecycle.World.Missions, new AlienMissionSnapshot(3, "MISSION_SCOUT", "REGION", "RACE_A", 0, 0, 1500, 0, -1),
+                    new AlienMissionSnapshot(2, "MISSION_SCOUT", "REGION", "RACE_A", 0, 0, 1530, 0, -1)],
+            },
+        };
     }
 
-    private static void Unstaged(Action action)
+    private static (CampaignState Campaign, List<string> Events) Play(RuntimeContent content, CampaignSnapshot snapshot, int ticks, CampaignTimeTrigger from)
     {
-        var previous = CampaignState.StageEveryTick;
-        CampaignState.StageEveryTick = false;
-        try { action(); }
-        finally { CampaignState.StageEveryTick = previous; }
-    }
-
-    private static T Staged<T>(Func<T> action)
-    {
-        var previous = CampaignState.StageEveryTick;
-        CampaignState.StageEveryTick = true;
-        try { return action(); }
-        finally { CampaignState.StageEveryTick = previous; }
-    }
-
-    /// <summary>A campaign with a test stage point after the day handlers and a refusal that sees their result.</summary>
-    private static CampaignState WithDayStage(RuntimeContent content, CampaignSnapshot snapshot, int refuseAfterDay)
-    {
-        var previous = CampaignState.TestCapabilities.Value;
-        CampaignState.TestCapabilities.Value = campaign => [new DelegatedCampaignCapability(registry =>
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState));
+        List<string> events = [];
+        PromotedFrom(from, () =>
         {
-            registry.StagePoint(CampaignTimeTrigger.OneDay, "test day stage", static (_, highest) => highest >= CampaignTimeTrigger.OneDay);
-            registry.Preflight(9_999, "test stage refusal", (_, highest) =>
-                highest < CampaignTimeTrigger.OneDay && campaign.DaysPassed == refuseAfterDay ? Refusal : null);
-        })];
-        try { return CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState)); }
-        finally { CampaignState.TestCapabilities.Value = previous; }
+            while (ticks > 0)
+            {
+                var result = campaign.Execute(new AdvanceCampaignTime(ticks));
+                Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
+                events.AddRange(Described(result.Events));
+                var advanced = Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount;
+                Assert.InRange(advanced, 1, ticks);
+                ticks -= advanced;
+            }
+            return true;
+        });
+        return (campaign, events);
     }
 }

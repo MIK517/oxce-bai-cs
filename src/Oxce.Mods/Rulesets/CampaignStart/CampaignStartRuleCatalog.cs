@@ -96,6 +96,9 @@ public sealed class CampaignStartRuleCatalog
                 Report(facility, "mapName", "Battlescape map name is missing.");
             ValidateStorage(facility);
         }
+        // One rubble is put on each square of a destroyed facility, so a larger one would leave the base's grid.
+        if (Settings.DestroyedFacility.Length != 0 && Facilities.TryGet(Settings.DestroyedFacility, out var rubble) && (rubble!.Value.SizeX != 1 || rubble.Value.SizeY != 1))
+            Report(rubble, "destroyedFacility", "The global destroyed version must be one square in size.", Settings.DestroyedFacility);
         if (Settings.DestroyedFacility.Length != 0 && !Facilities.TryGet(Settings.DestroyedFacility, out _))
         {
             var issue = new RuleValidationIssue(

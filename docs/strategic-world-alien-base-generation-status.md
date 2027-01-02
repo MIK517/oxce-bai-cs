@@ -183,8 +183,8 @@ Formatting, regenerated code-map and diff checks pass; the reference is clean.
 
 An immediate generated mission before its first race timeline now retains the
 native empty race instead of stopping at a forecast restriction. UFOs use default
-stats; subsequent save loading interrupts the mission and substitutes the first
-mod race, as `AlienMission::load` does. Verified generation `futureRace` rows and
+stats; only a save loading interrupts the mission and substitutes the first
+mod race, as `AlienMission::load` does (the copy of a longer tick did it too until Phase 8 branch 6 S19). Verified generation `futureRace` rows and
 pinned `RuleAlienMission::generateRace` back fresh/cache daily/hunting tests,
 exact repaired-snapshot comparison and continued UFO persistence. No RNG is
 consumed during forecasting and no schema/cache revision changes are needed.

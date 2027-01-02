@@ -5,58 +5,6 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
-    // A source selects one generated mission per caller. Keep the largest
-    // creation chain across its rule/region/race/area alternatives.
-    private sealed class GeneratedTargetReservations
-    {
-        private readonly Dictionary<(int Id, string Type, bool Hunting), int> _populations = [];
-        private readonly Dictionary<(int Id, string Type, bool Hunting, string Marker), int> _markers = [];
-        private readonly Dictionary<string, int> _candidateMarkers = new(StringComparer.Ordinal);
-        private readonly Dictionary<(int Id, string Type, bool Hunting, CustomCounterChange Change), int> _expiry = [];
-        private readonly Dictionary<CustomCounterChange, int> _candidateExpiry = [];
-        private (int Id, string Type, bool Hunting) _source;
-        private int _candidatePopulation;
-        public bool Hunting => _source.Hunting;
-
-        public void Begin(AlienMissionSnapshot mission, bool hunting)
-        {
-            _source = (mission.AlienBase!.Id, mission.AlienBase.TypeId, hunting);
-            _candidatePopulation = 0;
-            _candidateMarkers.Clear();
-            _candidateExpiry.Clear();
-        }
-
-        public int ReservePopulation()
-        {
-            var previous = _populations.GetValueOrDefault(_source);
-            var maximum = Math.Max(previous, ++_candidatePopulation);
-            _populations[_source] = maximum;
-            return maximum - previous;
-        }
-
-        public int ReserveMarker(string marker)
-        {
-            var count = _candidateMarkers.GetValueOrDefault(marker) + 1;
-            _candidateMarkers[marker] = count;
-            var key = (_source.Id, _source.Type, _source.Hunting, marker);
-            var previous = _markers.GetValueOrDefault(key);
-            var maximum = Math.Max(previous, count);
-            _markers[key] = maximum;
-            return maximum - previous;
-        }
-
-        public int ReserveExpiry(CustomCounterChange change, int count)
-        {
-            count += _candidateExpiry.GetValueOrDefault(change);
-            _candidateExpiry[change] = count;
-            var key = (_source.Id, _source.Type, _source.Hunting, change);
-            var previous = _expiry.GetValueOrDefault(key);
-            var maximum = Math.Max(previous, count);
-            _expiry[key] = maximum;
-            return maximum - previous;
-        }
-    }
-
     private bool IsDirectSiteWave(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule)
     {
         var wave = rule.Waves[mission.NextWave];
@@ -80,137 +28,17 @@ internal sealed partial class CampaignWorld
         return [areas[mission.MissionSiteZoneArea]];
     }
 
-    private string? DirectSiteSpawnReason(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, CampaignTimeTrigger highest,
-        Dictionary<string, int> markerReservations, ref long work, ref int population, bool processThisTick = true,
-        GeneratedTargetReservations? generated = null)
-    {
-        var wave = rule.Waves[mission.NextWave];
-        if (wave.Trajectory is null || !CanAdvanceWaveCounters(mission, rule, wave))
-            return "Direct mission site wave counters or trajectory are invalid.";
-        var areas = DirectSiteAreas(mission, rule);
-        work += areas.Count;
-        if (wave.ObjectiveOnXcomBase)
-        {
-            work += DirectSiteBaseWork(mission);
-            if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
-            if (DirectSiteBases(mission).Count == 0) return null;
-        }
-        if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
-        var markers = new HashSet<string>(StringComparer.Ordinal);
-        HashSet<RuleHandle<AlienDeploymentRuleFamily>>? expiryCandidates = null;
-        Dictionary<CustomCounterChange, int>? expiryChanges = null;
-        var rules = campaign.Content.RuntimeRules;
-        foreach (var area in areas)
-        {
-            work += SiteDeploymentSelectionWork(wave, rule, area);
-            if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
-            var candidates = SiteDeploymentCandidates(wave, rule, area);
-            work += candidates.Count;
-            if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
-            if (candidates.Count == 0) continue;
-            foreach (var handle in candidates)
-            {
-                var deployment = rules.AlienDeployments[handle].Value;
-                if (deployment.DurationMinimum < 0 || deployment.DurationMaximum < deployment.DurationMinimum ||
-                    deployment.DurationMaximum > int.MaxValue / 3600)
-                    return "Direct mission site duration is outside the supported range.";
-                if (processThisTick && deployment.DurationMinimum == 0)
-                {
-                    work += 6 + 2L * deployment.DespawnEvents.Count;
-                    if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
-                    if (SiteDespawnReason(deployment, _pass.SiteResearchAfterBirth?.GetValueOrDefault((mission, handle))) is { } despawnReason)
-                        return despawnReason;
-                    if (ReusesUfoIdentity(deployment.DecreaseCounterDespawn) || ReusesUfoIdentity(deployment.DecreaseCounterFailure) ||
-                        ReusesUfoIdentity(deployment.DecreaseCounterAll))
-                        return "Direct mission site counters would reuse the identity of a living UFO.";
-                    if (IsUfoIdNamespace(deployment.CounterDespawn) || IsUfoIdNamespace(deployment.CounterFailure) ||
-                        IsUfoIdNamespace(deployment.CounterAll) || IsUfoIdNamespace(deployment.DecreaseCounterDespawn) ||
-                        IsUfoIdNamespace(deployment.DecreaseCounterFailure) || IsUfoIdNamespace(deployment.DecreaseCounterAll))
-                        MarkSharedMarkerIdentity();
-                    if ((expiryCandidates ??= []).Add(handle))
-                    {
-                        work += 42; // At most six fields and their multiplicity comparisons.
-                        if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
-                        var changes = new List<CustomCounterChange>(6);
-                        AddSiteCounterChanges(changes, deployment);
-                        expiryChanges ??= [];
-                        foreach (var change in changes.Distinct())
-                            expiryChanges[change] = Math.Max(expiryChanges.GetValueOrDefault(change), changes.Count(value => value == change));
-                    }
-                }
-                markers.Add(deployment.MarkerName);
-                if (processThisTick && deployment.DurationMaximum > 0)
-                    (_pass.EarlyLiveWorldMarkers ??= new(StringComparer.Ordinal)).Add(deployment.MarkerName);
-            }
-        }
-        if (markers.Count == 0) return null;
-        if (expiryChanges is not null)
-            foreach (var (change, count) in expiryChanges)
-            {
-                work += 2L + count;
-                if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
-                var additional = generated?.ReserveExpiry(change, count) ?? count;
-                var changes = change.Increase ? _pass.SiteBirthExpiryIncreases ??= [] : _pass.SiteBirthExpiryDecreases ??= [];
-                for (var index = 0; index < additional; index++) changes.Add(change);
-            }
-        population += generated?.ReservePopulation() ?? 1;
-        if ((long)_sites.Count + population > 100_000) return ForecastLimits.WorldMissionSitePopulationLimit;
-        foreach (var marker in markers)
-        {
-            if (IsTargetKindMarker(marker)) return SiteTargetKindMarkerReason;
-            work += _sites.Count + (long)_alienBases.Count;
-            if (work > MaximumWorldWork) return ForecastLimits.DirectMissionSiteCreationWork;
-            if (SharesIdentityCounter(marker)) MarkSharedMarkerIdentity();
-            var additional = generated?.ReserveMarker(marker) ?? 1;
-            var count = markerReservations.GetValueOrDefault(marker) + additional;
-            markerReservations[marker] = count;
-            if (additional != 0) (_pass.SiteBirthIdChanges ??= []).Add(new(marker, true));
-            if (highest >= CampaignTimeTrigger.OneDay)
-            {
-                work += (long)rules.Research.Count * campaign.BaseStates.Count;
-                if (work > MaximumWorldWork) return ForecastLimits.MissionSiteMarkerForecastsWork;
-                long counterFields = 0;
-                foreach (var research in rules.Research.Rules)
-                    counterFields += research.Value.IncreaseCounters.Count + (long)research.Value.DecreaseCounters.Count;
-                work += counterFields * campaign.BaseStates.Count;
-                foreach (var owner in campaign.BaseStates)
-                    foreach (var project in owner.Research)
-                    {
-                        var research = rules.Research[project.Rule].Value;
-                        work += 1L + research.GetOneFree.Count;
-                        foreach (var group in research.GetOneFreeProtected) work += 1L + group.Topics.Count;
-                    }
-                if (work > MaximumWorldWork) return ForecastLimits.MissionSiteMarkerForecastsWork;
-            }
-            if (ProductionCounterWorkReason(highest, ref work, ForecastLimits.MissionSiteMarkerForecastsWork) is { } productionWork)
-                return productionWork;
-            if (!processThisTick && LateHuntingMarkerReason(marker, highest, ref work) is { } siteCounterReason)
-                return siteCounterReason;
-            var range = campaign.CustomCounters.BeforeWorldCreation(marker, highest,
-                !processThisTick ? _pass.BeforeHuntingSiteCounterForecast : null, includeProduction: true);
-            var end = range.Maximum + count;
-            if (range.Minimum <= 0 || end > int.MaxValue ||
-                _sites.Any(site => MarkerName(site.DeploymentId) == marker && site.Id >= range.Minimum && site.Id < end) ||
-                _alienBases.Any(alienBase => MarkerName(alienBase.DeploymentId) == marker && alienBase.Id >= range.Minimum && alienBase.Id < end) ||
-                CraftIdCollision(marker, range.Minimum, end))
-                return "Mission site marker IDs are exhausted or collide with a saved target.";
-        }
-        return null;
-    }
-
-    private static bool IsUfoIdNamespace(string name) =>
-        name is "STR_UFO_UNIQUE" or "STR_UFO" or "STR_LANDING_SITE" or "STR_CRASH_SITE";
-
-    // A decrease of the counter of a UFO's unique ID or its marker ID gives a new UFO the ID of a living one, which
-    // Craft::load (a destination of type STR_UFO is found by ID) and the UFO lookups by unique ID read as the first match.
-    private static bool ReusesUfoIdentity(string name) => name is "STR_UFO_UNIQUE" or "STR_UFO";
-
     // A marker that is another kind of target's type name: Craft::load reads a saved destination of that type as a base,
     // a UFO or a waypoint, or renames STR_ALIEN_TERROR to STR_TERROR_SITE, so a target with it cannot be reloaded (ADR 0045).
     private static bool IsTargetKindMarker(string name) =>
         name is WorldTargetReference.UfoType or WorldTargetReference.WaypointType or WorldTargetReference.BaseType or "STR_ALIEN_TERROR";
 
     private const string SiteTargetKindMarkerReason = "Mission site marker is another kind of target's type name.";
+    private const string SiteDurationReason = "Mission site duration is outside the supported range.";
+    private const string DirectSiteWaveReason = "Direct mission site wave counters or trajectory are invalid.";
+    private const string MissionSitePopulationReason = "World mission site population exceeds the supported limit.";
+    private const string MissionSiteWeightsReason = "Mission site deployment or despawn event weights exceed the supported range.";
+    private const int MaximumMissionSites = 100_000;
 
     private void SpawnDirectSite(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule)
     {
@@ -238,8 +66,7 @@ internal sealed partial class CampaignWorld
         var longitude = WorldGeometry.RandomDouble(campaign.Random, area.LongitudeMinimum, area.LongitudeMaximum);
         var latitude = WorldGeometry.RandomDouble(campaign.Random, area.LatitudeMinimum, area.LatitudeMaximum);
         var position = WorldPosition.Create(longitude, latitude);
-        var id = AllocateMarkerId(deployment.MarkerName);
-        var seconds = checked(campaign.Random.NextInclusive(deployment.DurationMinimum, deployment.DurationMaximum) * 3600);
+        var (id, seconds) = SiteIdentityAndTimer(deployment);
         _sites.Add(new MissionSiteSnapshot(id, mission.RuleId, rules.AlienDeployments.GetExternalId(handle),
             mission.Race, position.Longitude, position.Latitude, seconds)
         {
@@ -248,111 +75,35 @@ internal sealed partial class CampaignWorld
         });
     }
 
-    private List<RuleHandle<AlienDeploymentRuleFamily>> SiteDeploymentCandidates(
-        RuntimeMissionWave wave, RuntimeAlienMissionRule rule, MissionArea area)
-    {
-        var rules = campaign.Content.RuntimeRules;
-        if (wave.Deployment is { } explicitDeployment) return [explicitDeployment];
-        if (rules.AlienDeployments.TryGet(rule.SiteTypeId, out var missionDeployment)) return [missionDeployment];
-        if (!rules.Campaign.Globe.Textures.TryGetValue(area.Texture, out var texture))
-            throw new InvalidDataException($"Mission site texture {area.Texture} does not exist.");
-        var weights = texture.Deployments;
-        if (weights.Count == 0) return [];
-        if (weights.Count != 1) _ = WorldAlienMissionGeneration.Total(weights);
-        var result = new List<RuleHandle<AlienDeploymentRuleFamily>>();
-        foreach (var pair in weights)
-            if ((weights.Count == 1 || pair.Value != 0) && pair.Key.Length != 0 && pair.Key != "\0")
-                result.Add(rules.AlienDeployments.GetRequired(pair.Key));
-        return result;
-    }
-
     private RuleHandle<AlienDeploymentRuleFamily>? SelectSiteDeployment(
         RuntimeMissionWave wave, RuntimeAlienMissionRule rule, MissionArea area)
     {
         var rules = campaign.Content.RuntimeRules;
         if (wave.Deployment is { } explicitDeployment) return explicitDeployment;
         if (rules.AlienDeployments.TryGet(rule.SiteTypeId, out var missionDeployment)) return missionDeployment;
-        var weights = rules.Campaign.Globe.Textures[area.Texture].Deployments;
-        var id = weights.Count == 1 ? weights.First().Key : WorldAlienMissionGeneration.Choose(weights, campaign.Random);
-        return id.Length == 0 || id == "\0" ? null : rules.AlienDeployments.GetRequired(id);
+        if (!rules.Campaign.Globe.Textures.TryGetValue(area.Texture, out var texture))
+            throw new InvalidDataException($"Mission site texture {area.Texture} does not exist.");
+        var weights = texture.Deployments;
+        var id = weights.Count == 1 ? weights.First().Key :
+            WorldAlienMissionGeneration.Choose(weights, campaign.Random, MissionSiteWeightsReason);
+        if (id.Length == 0 || id == "\0") return null;
+        return rules.AlienDeployments.TryGet(id, out var deployment) ? deployment
+            : throw new InvalidDataException($"Mission site deployment {id} does not exist.");
     }
 
-    private long SiteDeploymentSelectionWork(RuntimeMissionWave wave, RuntimeAlienMissionRule rule, MissionArea area)
+    /// <summary>
+    /// <c>AlienMission::spawnMissionSite</c>'s number and timer of a new site, drawn in that order, with what the port refuses of
+    /// a site that would be born: a marker that no save can name, a duration out of range and more sites than a save may hold.
+    /// </summary>
+    private (int Id, int Seconds) SiteIdentityAndTimer(RuntimeAlienDeploymentRule deployment)
     {
-        var rules = campaign.Content.RuntimeRules;
-        return wave.Deployment is not null || rules.AlienDeployments.TryGet(rule.SiteTypeId, out _) ? 1 :
-            rules.Campaign.Globe.Textures.TryGetValue(area.Texture, out var texture) ? 2L * texture.Deployments.Count + 1 : 1;
-    }
-
-    private bool SiteDeploymentMayBeSuppressed(RuntimeMissionWave wave, RuntimeAlienMissionRule rule, MissionArea area)
-    {
-        var rules = campaign.Content.RuntimeRules;
-        if (wave.Deployment is not null || rules.AlienDeployments.TryGet(rule.SiteTypeId, out _)) return false;
-        var weights = rules.Campaign.Globe.Textures[area.Texture].Deployments;
-        return weights.Any(pair => (pair.Key.Length == 0 || pair.Key == "\0") && (weights.Count == 1 || pair.Value != 0));
-    }
-
-    private string? DirectSiteActivityReason(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule,
-        ActivityRange[] regions, ActivityRange[] countries, ref long work, bool guaranteedAward = true)
-    {
-        var wave = rule.Waves[mission.NextWave];
-        var positions = new List<SpawnArea>();
-        var minimum = int.MaxValue;
-        var maximum = int.MinValue;
-        var suppressed = false;
-        var hasCandidates = false;
-        List<CampaignState.BaseState>? bases = null;
-        if (wave.ObjectiveOnXcomBase)
-        {
-            work += DirectSiteBaseWork(mission);
-            if (work > MaximumWorldWork) return ForecastLimits.MissionSiteActivityForecastsWork;
-            bases = DirectSiteBases(mission);
-            if (bases.Count == 0) return null;
-        }
-        foreach (var area in DirectSiteAreas(mission, rule))
-        {
-            work += SiteDeploymentSelectionWork(wave, rule, area);
-            if (work > MaximumWorldWork) return ForecastLimits.MissionSiteActivityForecastsWork;
-            var candidates = SiteDeploymentCandidates(wave, rule, area);
-            work += candidates.Count;
-            if (work > MaximumWorldWork) return ForecastLimits.MissionSiteActivityForecastsWork;
-            if (candidates.Count == 0) { suppressed = true; continue; }
-            suppressed |= SiteDeploymentMayBeSuppressed(wave, rule, area);
-            hasCandidates = true;
-            if (bases is null)
-            {
-                positions.Add(SpawnAreaBound(area));
-            }
-            foreach (var candidate in candidates)
-            {
-                var points = campaign.Content.RuntimeRules.AlienDeployments[candidate].Value.Points;
-                var deployment = campaign.Content.RuntimeRules.AlienDeployments[candidate].Value;
-                var lower = deployment.DurationMaximum == 0 ? deployment.DespawnPenalty : points;
-                var upper = lower;
-                if (deployment.DurationMinimum == 0)
-                {
-                    lower = Math.Min(lower, deployment.DespawnPenalty);
-                    upper = Math.Max(upper, deployment.DespawnPenalty);
-                }
-                minimum = Math.Min(minimum, lower);
-                maximum = Math.Max(maximum, upper);
-            }
-        }
-        if (bases is not null && hasCandidates)
-            foreach (var owner in bases) positions.Add(new SpawnArea(new(owner.Longitude, owner.Latitude), 0));
-        work += (long)positions.Count * (regions.Length + countries.Length) * 2;
-        if (work > MaximumWorldWork) return ForecastLimits.MissionSiteActivityForecastsWork;
-        if (positions.Count == 0) return null;
-        if (!suppressed && minimum == maximum) return CheckPossibleActivity(positions, maximum, regions, countries, guaranteedAward);
-        if (maximum > 0 && CheckPossibleActivity(positions, maximum, regions, countries, false) is { } reason) return reason;
-        return minimum < 0 ? CheckPossibleActivity(positions, minimum, regions, countries, false) : null;
-    }
-
-    private long DirectSiteBaseWork(AlienMissionSnapshot mission)
-    {
-        var rules = campaign.Content.RuntimeRules;
-        var region = rules.Regions.GetRequiredValue(mission.RegionId);
-        return (long)campaign.BaseStates.Count * (region.Areas.Count + 1L);
+        if (_sites.Count >= MaximumMissionSites) throw new UnsupportedTickException(MissionSitePopulationReason);
+        if (IsTargetKindMarker(deployment.MarkerName)) throw new UnsupportedTickException(SiteTargetKindMarkerReason);
+        if (deployment.DurationMinimum < 0 || deployment.DurationMaximum < deployment.DurationMinimum ||
+            deployment.DurationMaximum > int.MaxValue / 3600)
+            throw new UnsupportedTickException(SiteDurationReason);
+        var id = AllocateMarkerId(deployment.MarkerName);
+        return (id, campaign.Random.NextInclusive(deployment.DurationMinimum, deployment.DurationMaximum) * 3600);
     }
 
     private List<CampaignState.BaseState> DirectSiteBases(AlienMissionSnapshot mission)

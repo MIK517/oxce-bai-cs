@@ -2,7 +2,7 @@ using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns.World;
 
-/// <summary>Shared immutable RuleItem readers for VM execution and bounded scalar forecasts.</summary>
+/// <summary>Immutable RuleItem readers of the detection scripts.</summary>
 internal static class WorldDetectionItemQueries
 {
     internal static bool Supports(string name) => name is
@@ -33,6 +33,6 @@ internal static class WorldDetectionItemQueries
         "RuleItem.getAccuracyMind" => rule.Accuracy.Mind,
         "RuleItem.getAccuracyPanic" => rule.Accuracy.Panic,
         "RuleItem.getAccuracyThrow" => rule.Accuracy.Throw,
-        _ => throw new InvalidOperationException("Detection item provider was not preflighted."),
+        _ => throw new UnsupportedTickException("Detection item provider has no handler."),
     };
 }

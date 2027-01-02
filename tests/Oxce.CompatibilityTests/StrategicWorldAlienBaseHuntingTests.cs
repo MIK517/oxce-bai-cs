@@ -14,7 +14,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
     [Fact]
     public void HuntingTimersAndSafeChoicesMatchExtractedReference()
     {
-        // Records every random draw, also in a staging verification run (ADR 0035).
+        // Records every random draw of a tick that is checked and run on the campaign itself, also in the staged mode (ADR 0058).
         CampaignState.StageEveryTick = false;
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-alien-base-hunt-timer");
         var content = Load();
@@ -85,13 +85,12 @@ public sealed class StrategicWorldAlienBaseHuntingTests
         };
         if (kind == "live")
         {
-            // The generated mission's first wave is one the forecast cannot follow; the reference creates and plays it, so a
-            // shadow does (S15e).
+            // The reference creates the generated mission's first wave in the same tick and plays it.
             AssertWaveTickPromoted(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17)));
             return;
         }
         var reason = kind == "overflow"
-            ? "Alien base hunting timer exceeds the supported range."
+            ? OutOfRange("the ten minutes' tick")
             : "Alien base hunting timeline has no entry for the current month.";
         AssertTimeBlocked(CampaignState.Restore(snapshot, content, new MinimumChoices()), reason);
     }
@@ -109,24 +108,23 @@ public sealed class StrategicWorldAlienBaseHuntingTests
     }
 
     [Fact]
-    public void TwoAlienBasesOfOneMarkerAndIdMakeHuntingADecidedRefusal()
+    public void OnlyTheFirstOfTwoAlienBasesOfOneMarkerAndIdSendsAHunt()
     {
-        // AlienMission::load binds a mission to the first base of its marker and id and clearLinksForAlienBase compares pointers; the
-        // port's follower and link matching is by marker and id, so it cannot tell the two apart (two deployments of one marker name
-        // and an id): a representation limit, ADR 0045 (S17a).
+        // AlienMission::load binds a mission to the first base of its marker and id, as the port does at every look: a mission of the
+        // first base has its own base after a save too, one of the second would have the other base's (ADR 0045, S17a).
         var content = Load();
         var snapshot = Snapshot(content, deployment: "HUNT_UNSAFE");
-        var twin = snapshot with
-        {
-            World = snapshot.World with { AlienBases = [snapshot.World.AlienBases[0], snapshot.World.AlienBases[0] with { DeploymentId = "HUNT_TIMER", Longitude = 0.3, PreservationKey = "alien-base:twin" }] },
-        };
-        AssertTimeBlocked(CampaignState.Restore(twin, content, new SplitMix64RandomSource(17)), "Alien base hunting source identity is ambiguous.");
+        var source = snapshot.World.AlienBases[0];
+        var twin = source with { DeploymentId = "HUNT_TIMER", Longitude = 0.3, PreservationKey = "alien-base:twin" };
+        AssertTimeBlocked(CampaignState.Restore(snapshot with { World = snapshot.World with { AlienBases = [twin, source] } }, content, new SplitMix64RandomSource(17)),
+            "Immediate generated mission source identity is ambiguous.");
+        AssertWaveTickPromoted(CampaignState.Restore(snapshot with { World = snapshot.World with { AlienBases = [source, twin] } }, content, new SplitMix64RandomSource(17)));
         // The control: one base of that identity is hunted.
         AssertWaveTickPromoted(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17)));
     }
 
     [Fact]
-    public void AutoPatrolRelaunchEntersHuntingOnAShadowWhenTheForecastCannotFollowIt()
+    public void AnAutoPatrolRelaunchEntersTheHuntOfItsTick()
     {
         var content = Load();
         var snapshot = Snapshot(content, "grounded", "HUNT_UNSAFE") with { Time = new(1, 1, 1, 1999, 0, 29, 55) };
@@ -166,34 +164,10 @@ public sealed class StrategicWorldAlienBaseHuntingTests
         Reload(content, campaign, 17, "hunting-72-hours.sav");
     }
 
-    [Theory]
-    [InlineData("HUNT_TIMER")]
-    [InlineData("HUNT_ZERO_CHANCE")]
-    public void HuntingCraftChecksAreBoundedBeforeMutation(string deployment)
-    {
-        var content = Load();
-        var snapshot = Snapshot(content, "grounded");
-        var owner = snapshot.Bases[0];
-        var craft = owner.Crafts.Single(c => c.RuleId == "SHIP");
-        snapshot = snapshot with
-        {
-            Bases = [owner with { Crafts = [.. owner.Crafts.Where(c => c.RuleId != "SHIP"),
-                .. Enumerable.Range(1, 1000).Select(id => craft with { Id = id })] }],
-            World = snapshot.World with
-            {
-                AlienBases = Enumerable.Range(1, 1001).Select(id => new AlienBaseSnapshot(id,
-                deployment, "RACE_A", 0.2, 0.1)
-                { MinutesSinceLastHuntMissionGeneration = 50 }).ToArray()
-            },
-        };
-        AssertTimeBlocked(CampaignState.Restore(snapshot, content, new MinimumChoices()),
-            "Alien base activity and sight checks exceed the supported work limit.");
-    }
-
     [Fact]
     public void DelayedHuntingCreationMatchesReferenceAndPersists()
     {
-        // Records every random draw, also in a staging verification run (ADR 0035).
+        // Records every random draw of a tick that is checked and run on the campaign itself, also in the staged mode (ADR 0058).
         CampaignState.StageEveryTick = false;
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-alien-base-hunt-generation");
         var content = Load();
@@ -239,20 +213,20 @@ public sealed class StrategicWorldAlienBaseHuntingTests
         Assert.Equal(30, Assert.Single(campaign.Capture().World.Missions).SpawnCountdown);
         Reload(content, campaign, 17, "hunting-half-hour.sav");
         AssertTimeBlocked(CampaignState.Restore(snapshot.WithNextId("ALIEN_MISSIONS", int.MaxValue), content, new MinimumChoices()),
-            "Alien mission IDs or population exceed the supported limit.");
+            OutOfRange("the half hour's tick"));
         var occupied = snapshot with
         {
             World = snapshot.World with
             { Missions = [new AlienMissionSnapshot(1, "MISSION_SCOUT", "REGION", "RACE_A", 0, 0, 9000, 0, -1)] }
         };
         AssertTimeBlocked(CampaignState.Restore(occupied.WithNextId("ALIEN_MISSIONS", 1), content, new MinimumChoices()),
-            "Alien mission IDs or population exceed the supported limit.");
+            "A new alien mission id 1 is already held by another mission.");
     }
 
     [Fact]
     public void ImmediateNoObjectHuntingPreservesOneThinkAndDefersCleanupUntilHalfHour()
     {
-        // Records every random draw, also in a staging verification run (ADR 0035).
+        // Records every random draw of a tick that is checked and run on the campaign itself, also in the staged mode (ADR 0058).
         CampaignState.StageEveryTick = false;
         var content = Load();
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-alien-base-hunt-generation");
@@ -388,7 +362,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
     [InlineData(true)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void HiddenRelaunchLeaderSpeedIsLeftToAShadowWhenTheForecastCannotFollowIt(bool consumed, bool independent = false)
+    public void AHiddenRelaunchTakesItsLeadersSpeed(bool consumed, bool independent = false)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         Assert.Contains(TestFixtures.Rows(oracle.RootElement, "escortFuelRows"), row => row[0].GetBoolean() && row[2].GetInt32() == 20 && !row[3].GetBoolean());

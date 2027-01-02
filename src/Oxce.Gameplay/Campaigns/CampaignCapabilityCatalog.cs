@@ -29,7 +29,7 @@ public sealed partial class CampaignState
     private CampaignHandlerTable BuildHandlers()
     {
         var registry = new CampaignCapabilityRegistry();
-        foreach (var capability in CreateCapabilities()) capability.Register(registry);
+        foreach (var capability in CreateCapabilities()) registry.Install(capability);
         return registry.Build();
     }
 

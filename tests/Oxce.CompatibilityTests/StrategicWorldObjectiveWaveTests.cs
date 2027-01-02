@@ -58,7 +58,7 @@ public sealed class StrategicWorldObjectiveWaveTests
             if (objective == 6)
                 AssertTimeBlocked(campaign, "Retaliation assault spawning requires a UFO rule.");
             else if (objective == 1)
-                AssertTimeBlocked(campaign, "Immediate mission waves exceed the supported work limit.");
+                AssertTimeBlocked(campaign, "A mission tried to use zone -1, but the region only defines 7 zones.");
             else if (deployment != 0 && marker == 0 && objective == 3 && flag != 0)
             {
                 // The deployment has no marker name: the objective flag still spawns its sites (S16c), both draw from the

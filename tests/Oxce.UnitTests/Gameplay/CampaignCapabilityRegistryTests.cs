@@ -14,37 +14,25 @@ public sealed class CampaignCapabilityRegistryTests
         registry.Timed(CampaignTimeTrigger.OneHour, 300, "third", static _ => { });
         registry.Timed(CampaignTimeTrigger.OneHour, 100, "first", static _ => { });
         registry.Timed(CampaignTimeTrigger.OneHour, 200, "second", static _ => { });
-        registry.Preflight(20, "later", static (_, _) => "later");
-        registry.Preflight(10, "earlier", static (_, _) => null);
+        registry.Preflight(20, "later", static _ => "later");
+        registry.Preflight(10, "earlier", static _ => null);
 
         var table = registry.Build();
 
         Assert.Equal<string>(["first", "second", "third"], table.HandlerNames(CampaignTimeTrigger.OneHour));
         Assert.Empty(table.HandlerNames(CampaignTimeTrigger.OneDay));
         Assert.Equal<string>(["earlier", "later"], table.PreflightNames);
-        Assert.Equal("later", table.Preflight(default, CampaignTimeTrigger.FiveSeconds));
+        Assert.Equal("later", table.Preflight(default));
     }
 
     [Fact]
-    public void StagePointsNeedALaterLevelAndTransientCopiesMustMatchByName()
+    public void TransientCopiesMustMatchByName()
     {
-        // ADR 0035: a stage point at five seconds would have nothing left to check.
         var registry = new CampaignCapabilityRegistry();
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            registry.StagePoint(CampaignTimeTrigger.FiveSeconds, "nothing left", static (_, _) => true));
-        registry.StagePoint(CampaignTimeTrigger.OneDay, "day", static (_, highest) => highest == CampaignTimeTrigger.OneMonth);
-        registry.StagePoint(CampaignTimeTrigger.ThirtyMinutes, "half hour", static (_, _) => true);
         var original = new List<int> { 3 };
         registry.Transient("numbers", original, static (source, shadow) => shadow.AddRange(source));
         Assert.Throws<InvalidOperationException>(() => registry.Transient("numbers", original, static (_, _) => { }));
         var table = registry.Build();
-
-        // Points above the tick's highest level are not offered; a point that does not apply is not set.
-        Assert.Equal(1 << (int)CampaignTimeTrigger.ThirtyMinutes, table.StagePoints(default, CampaignTimeTrigger.OneHour));
-        Assert.Equal(1 << (int)CampaignTimeTrigger.ThirtyMinutes, table.StagePoints(default, CampaignTimeTrigger.OneDay));
-        Assert.Equal(1 << (int)CampaignTimeTrigger.OneDay | 1 << (int)CampaignTimeTrigger.ThirtyMinutes,
-            table.StagePoints(default, CampaignTimeTrigger.OneMonth));
-        Assert.Equal(0, table.StagePoints(default, CampaignTimeTrigger.TenMinutes));
 
         var copy = new List<int>();
         var shadowRegistry = new CampaignCapabilityRegistry();
@@ -56,6 +44,46 @@ public sealed class CampaignCapabilityRegistryTests
         renamed.Transient("other numbers", new List<int>(), static (_, _) => { });
         Assert.Throws<InvalidOperationException>(() => table.CopyTransientTo(renamed.Build()));
         Assert.Throws<InvalidOperationException>(() => table.CopyTransientTo(new CampaignCapabilityRegistry().Build()));
+    }
+
+    [Fact]
+    public void ACapabilityThatKeepsStateMustRegisterItsAdoption()
+    {
+        // ADR 0058: an adoption that is forgotten would lose what a promoted tick changed.
+        Action<CampaignCapabilityRegistry>[] keepers =
+        [
+            static registry => registry.Capture(static snapshot => snapshot),
+            static registry => registry.Restore(static _ => { }),
+            static registry => registry.Transient("numbers", new List<int>(), static (_, _) => { }),
+        ];
+        foreach (var keeper in keepers)
+        {
+            Assert.Contains("does not register its adoption", Assert.Throws<InvalidOperationException>(() =>
+                new CampaignCapabilityRegistry().Install(new DelegatedCampaignCapability(keeper))).Message);
+            new CampaignCapabilityRegistry().Install(new DelegatedCampaignCapability(registry =>
+            {
+                keeper(registry);
+                registry.Adopt("numbers", new List<int>(), static (_, _) => { });
+            }));
+        }
+        new CampaignCapabilityRegistry().Install(new DelegatedCampaignCapability(static registry => registry.Validate(static () => { })));
+
+        // The adoption runs from the shadow's table to the campaign's, between the same registrations only.
+        var (mine, shadows) = (new List<int> { 1 }, new List<int> { 2 });
+        var campaign = WithNumbers("numbers", mine);
+        campaign.AdoptFrom(WithNumbers("numbers", shadows));
+        Assert.Equal([1, 2], mine);
+        Assert.Equal([2], shadows);
+        Assert.Throws<InvalidOperationException>(() => campaign.AdoptFrom(WithNumbers("other numbers", shadows)));
+        Assert.Throws<InvalidOperationException>(() => campaign.AdoptFrom(new CampaignCapabilityRegistry().Build()));
+
+        static CampaignHandlerTable WithNumbers(string name, List<int> numbers)
+        {
+            var registry = new CampaignCapabilityRegistry();
+            registry.Adopt(name, numbers, static (shadow, campaign) => campaign.AddRange(shadow));
+            Assert.Throws<InvalidOperationException>(() => registry.Adopt(name, numbers, static (_, _) => { }));
+            return registry.Build();
+        }
     }
 
     [Fact]
@@ -99,8 +127,7 @@ public sealed class CampaignCapabilityRegistryTests
             "interception start", "destroyed UFO interception cleanup", "destroyed UFO cleanup", "interception waits"],
             table.HandlerNames(CampaignTimeTrigger.FiveSeconds));
         Assert.Equal<string>(
-            ["monthly report", "event windows", "containment decision", "interceptions", "battle", "landing confirmations", "destroyed crafts", "world simulation", "detection scripts", "UFO retargeting inputs", "UFO movement", "UFO waves", "mission marker identities", "mission site research", "craft movement", "monthly world scheduling", "craft servicing",
-                "research and production", "production price scripts", "craft target removal", "transfers"],
+            ["monthly report", "event windows", "containment decision", "interceptions", "battle", "landing confirmations"],
             table.PreflightNames);
         var commandTypes = typeof(ICampaignCommand).Assembly.GetTypes()
             // Clock requests are answered by the session (ADR 0037), not by a campaign handler.

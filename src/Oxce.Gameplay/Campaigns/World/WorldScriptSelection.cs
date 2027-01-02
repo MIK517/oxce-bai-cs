@@ -45,7 +45,7 @@ public static class WorldScriptSelection
         foreach (var choice in choices)
         {
             if (choice.Weight > (ulong)int.MaxValue - total)
-                throw new InvalidDataException(ForecastLimits.StrategicScriptWeightsRange);
+                throw new InvalidDataException(StrategicLimitReasons.StrategicScriptWeightsRange);
             total += choice.Weight;
         }
         if (total == 0) return null;

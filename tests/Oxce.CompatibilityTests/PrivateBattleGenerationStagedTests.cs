@@ -1,4 +1,4 @@
-using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Campaigns;
 using Oxce.TestSupport;
 using Xunit;
 
@@ -23,8 +23,8 @@ public abstract class PrivateBattleGenerationStagedTests(bool baseDefense, strin
     [Fact]
     public void GeneratesAValidatedBattleWithItsPinnedStructureThatReloadsAndPlays()
     {
-        // Real mods run with the production forecast work bounds (branch 6 S3).
-        CampaignWorld.ProductionWorkBounds = true;
+        // A day of a real mod costs too much with every five-second tick on a shadow (ADR 0058).
+        CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
         if (BaseDefense) PrivateBattleGenerationTests.AssertStagedBaseDefense(Family, Save);
         else PrivateBattleGenerationTests.AssertStagedLanding(Family, Save);
     }

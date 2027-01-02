@@ -19,9 +19,7 @@ public readonly record struct WorldPosition(double Longitude, double Latitude)
     public WorldPosition WithLongitude(double longitude)
     {
         Validate(longitude);
-        while (longitude < 0) longitude += 2 * Math.PI;
-        while (longitude >= 2 * Math.PI) longitude -= 2 * Math.PI;
-        return this with { Longitude = longitude };
+        return this with { Longitude = Wrap(longitude) };
     }
 
     public WorldPosition WithLatitude(double latitude)
@@ -35,6 +33,48 @@ public readonly record struct WorldPosition(double Longitude, double Latitude)
     /// <summary>Applies both setters in the reference order used by <c>MovingTarget::move</c>.</summary>
     public static WorldPosition Create(double longitude, double latitude) =>
         Origin.WithLongitude(longitude).WithLatitude(latitude);
+
+    /// <summary>
+    /// The place a move ends at (ADR 0058, "The length of a step"): the reference's setters for any finite numbers. Near a pole
+    /// a step's longitude is as large as 10^21, and the position of a docked craft is whatever its save says.
+    /// </summary>
+    internal static WorldPosition Fold(double longitude, double latitude)
+    {
+        if (!double.IsFinite(longitude) || !double.IsFinite(latitude))
+            throw new InvalidDataException("A move does not end at a point of the globe.");
+        longitude = Wrap(longitude);
+        while (latitude is < -Math.PI / 2 or > Math.PI / 2)
+        {
+            // The reference folds once; whole turns, which it would leave, change neither the point nor its longitude.
+            if (latitude < -Math.PI / 2) (longitude, latitude) = (Wrap(longitude + Math.PI), -Math.PI - latitude);
+            else (longitude, latitude) = (Wrap(longitude - Math.PI), Math.PI - latitude);
+            latitude %= 2 * Math.PI;
+        }
+        return new(longitude, latitude);
+    }
+
+    /// <summary>
+    /// <c>Target::setLongitude</c> and then <c>setLatitude</c>, which folds a latitude past a pole once: after a step of more than
+    /// half a turn the point is still off the globe, and no region or country contains it (ADR 0058).
+    /// </summary>
+    internal static WorldPosition FoldOnce(double longitude, double latitude)
+    {
+        if (!double.IsFinite(longitude) || !double.IsFinite(latitude))
+            throw new InvalidDataException("A move does not end at a point of the globe.");
+        longitude = Wrap(longitude);
+        if (latitude < -Math.PI / 2) return new(Wrap(longitude + Math.PI), -Math.PI - latitude);
+        if (latitude > Math.PI / 2) return new(Wrap(longitude - Math.PI), Math.PI - latitude);
+        return new(longitude, latitude);
+    }
+
+    // Target::setLongitude's loops, after a remainder where they would take too long or, past about 7·10^16, never end.
+    private static double Wrap(double longitude)
+    {
+        if (Math.Abs(longitude) > CoordinateLimit) longitude %= 2 * Math.PI;
+        while (longitude < 0) longitude += 2 * Math.PI;
+        while (longitude >= 2 * Math.PI) longitude -= 2 * Math.PI;
+        return longitude;
+    }
 
     public bool IsNormalized =>
         double.IsFinite(Longitude) && double.IsFinite(Latitude) &&
@@ -124,10 +164,23 @@ public static class WorldGeometry
     internal static WorldPosition Move(WorldPosition current, WorldPosition destination, double speedRadian,
         (double Longitude, double Latitude) vector, double distance)
     {
-        if (distance > speedRadian)
-            return current.WithLongitude(current.Longitude + vector.Longitude).WithLatitude(current.Latitude + vector.Latitude);
-        return current.WithLongitude(destination.Longitude).WithLatitude(destination.Latitude);
+        return distance > speedRadian
+            ? WorldPosition.Fold(current.Longitude + vector.Longitude, current.Latitude + vector.Latitude)
+            : WorldPosition.Fold(destination.Longitude, destination.Latitude);
     }
+
+    /// <summary>The same step of a UFO, which keeps the reference's numbers where its one fold leaves them off the globe.</summary>
+    internal static WorldPosition MoveRaw(WorldPosition current, WorldPosition destination, double speedRadian,
+        (double Longitude, double Latitude) vector, double distance) => distance > speedRadian
+            ? WorldPosition.FoldOnce(current.Longitude + vector.Longitude, current.Latitude + vector.Latitude)
+            : WorldPosition.FoldOnce(destination.Longitude, destination.Latitude);
+
+    /// <summary>
+    /// MovingTarget::reachedDestination after the step that ended at <paramref name="moved"/>. A step of a negative speed is never as
+    /// long as the distance, but one that starts at the destination has no direction and stays there.
+    /// </summary>
+    internal static bool Arrives(WorldPosition moved, WorldPosition destination, double speedRadian, double distance) =>
+        (speedRadian < 0 || !(distance > speedRadian)) && ReachedDestination(moved, destination);
 
     /// <summary>RuleRegion::insideRegion.</summary>
     public static bool InsideRegion(

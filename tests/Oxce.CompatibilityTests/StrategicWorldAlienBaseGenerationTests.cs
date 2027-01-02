@@ -15,7 +15,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     [Fact]
     public void GenerationAndRandomRangesMatchExtractedReference()
     {
-        // Records every random draw, also in a staging verification run (ADR 0035).
+        // Records every random draw of a tick that is checked and run on the campaign itself, also in the staged mode (ADR 0058).
         CampaignState.StageEveryTick = false;
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-alien-base-generation");
         var content = Load();
@@ -236,7 +236,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void GenerationReservesAllPossibleIdsBeforeMutatingAnyBase(bool exhausted)
+    public void TheSecondBasesMissionDrawsANumberThatIsHeldOrPastTheRange(bool exhausted)
     {
         var content = Load();
         var snapshot = Snapshot(content, "local").WithNextId("ALIEN_MISSIONS", exhausted ? int.MaxValue - 1 : 1);
@@ -250,7 +250,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             },
         };
         AssertTimeBlocked(CampaignState.Restore(snapshot, content, new MinimumChoices()),
-            "Alien mission IDs or population exceed the supported limit.");
+            exhausted ? OutOfRange("the day's tick") : "A new alien mission id 2 is already held by another mission.");
     }
 
     [Fact]
@@ -272,11 +272,10 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     }
 
     [Fact]
-    public void AnImmediateWaveTheForecastCannotFollowIsLeftToAShadowThatStopsAtAWaveItCannotRun()
+    public void AnImmediateWaveWithoutATrajectoryAndAMissionWithoutWavesAreRefused()
     {
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-generation");
-        // The wave has no UFO, so no generated-wave forecast covers it, and no trajectory: the reference's getUfoTrajectory throws.
-        // The forecast marks the tick instead of refusing it (S17a); the shadow's ThinkMission stops where the wave cannot run.
+        // The wave has no UFO and no trajectory: the reference's getUfoTrajectory throws, and ThinkMission stops there.
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-alien-base-generation.rul"], """
             alienDeployments:
               - type: GEN_BASE_NO_TRAJECTORY

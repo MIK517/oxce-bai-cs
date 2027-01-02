@@ -110,7 +110,7 @@ public sealed class StrategicWorldNewbornIdleHunterArrivalTests
                 },
             });
         var restored = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        if (escort) AssertTimeBlocked(restored, "UFO unique IDs are exhausted or collide with a saved UFO.");
+        if (escort) AssertTimeBlocked(restored, OutOfRange("the half hour's tick"));
         else AssertNewbornHuntRuns(restored);
     }
 

@@ -194,12 +194,13 @@ public sealed class StrategicWorldSiteUfoTests
     [Fact]
     public void InvalidShieldsStopBeforeReactivationMutatesSiteCounters()
     {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"],
+            finalRules: "ufos: [{type: UFO_SHIELD_TEST, shieldCapacity: 2147483642, shieldRechargeInGeoscape: 1000}]\n");
         var snapshot = LinkedSnapshot(content, 1800);
         snapshot = snapshot with
         {
             World = snapshot.World with
-            { Ufos = [snapshot.World.Ufos[0] with { Shield = -2 }] }
+            { Ufos = [snapshot.World.Ufos[0] with { Shield = int.MaxValue - 5 }] }
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         AdvanceUnblocked(campaign, 360);
@@ -207,23 +208,68 @@ public sealed class StrategicWorldSiteUfoTests
     }
 
     [Fact]
-    public void ALinkedActiveUfoStopsBeforeSiteExpiry()
+    public void ALinkedLandedUfoLiftsWithItsSiteLikeADormantOne()
+    {
+        // AlienMission::ufoLifting plays LANDED as IGNORE_ME and reads no timer; only a save can link such a UFO. Its timer, 77, is
+        // one that no landed UFO may have, so the tick plays only if the UFO is taken as lifted by the site.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
+        var dormant = LinkedSnapshot(content, 0);
+        var expected = CampaignState.Restore(dormant, content, new SplitMix64RandomSource(17));
+        var campaign = CampaignState.Restore(dormant with
+        {
+            World = dormant.World with { Ufos = [dormant.World.Ufos[0] with { Status = UfoStatus.Landed }] },
+        }, content, new SplitMix64RandomSource(17));
+        AdvanceUnblocked(expected, 1);
+        AdvanceUnblocked(campaign, 1);
+        var after = campaign.Capture();
+        Assert.Empty(after.World.MissionSites);
+        // Unlike a dormant one it takes part in the half hour's detection, which no radar here makes. Its rule has no score.
+        Assert.Equal(expected.Capture().World.Ufos[0] with { Detected = false }, Assert.Single(after.World.Ufos));
+        Assert.Equal(expected.Capture().Regions[0].ActivityAlien[^1], after.Regions[0].ActivityAlien[^1]);
+        Reload(content, campaign, 17, "site-landed-ufo.sav");
+    }
+
+    [Fact]
+    public void ALinkedCrashedUfoIsGoneWithItsSite()
+    {
+        // AlienMission::ufoLifting: "Mission expired", without the score of a lift. The next pass of the UFOs removes it.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
+        var snapshot = LinkedSnapshot(content, 0);
+        snapshot = snapshot with
+        {
+            World = snapshot.World with
+            { Ufos = [snapshot.World.Ufos[0] with { Status = UfoStatus.Crashed, SecondsRemaining = 36000, CrashId = 3 }] },
+        };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
+        AdvanceUnblocked(campaign, 1);
+        var after = campaign.Capture();
+        Assert.Empty(after.World.MissionSites);
+        Assert.Empty(after.World.Ufos);
+        Assert.Equal(0, Assert.Single(after.World.Missions).LiveUfos);
+        Assert.Equal(9, after.Regions[0].ActivityAlien[^1] - snapshot.Regions[0].ActivityAlien[^1]);
+        Reload(content, campaign, 17, "site-crashed-ufo.sav");
+    }
+
+    [Theory]
+    [InlineData(UfoStatus.Flying)]
+    [InlineData(UfoStatus.Destroyed)]
+    public void ALinkedActiveUfoStopsBeforeSiteExpiry(UfoStatus status)
     {
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
         var snapshot = LinkedSnapshot(content, 0);
         snapshot = snapshot with
         {
             World = snapshot.World with
-            { Ufos = [snapshot.World.Ufos[0] with { Status = UfoStatus.Flying, Altitude = WorldAltitudes.VeryLow }] }
+            { Ufos = [snapshot.World.Ufos[0] with { Status = status, Altitude = WorldAltitudes.VeryLow }] }
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        AssertTimeBlocked(campaign, "Mission site UFO reactivation requires a dormant UFO.");
+        AssertTimeBlocked(campaign, "The UFO of an expiring mission site already flies or is destroyed.");
     }
 
     [Theory]
-    [InlineData("TRAJ_SITE_NEGATIVE_LIFT")]
-    [InlineData("TRAJ_SITE_OVERFLOW_LIFT")]
-    public void UnsafeLiftSpeedStopsOnlyWhenTheSiteWouldExpire(string trajectory)
+    [InlineData("TRAJ_SITE_NEGATIVE_LIFT", -171_800_892)]
+    [InlineData("TRAJ_SITE_OVERFLOW_LIFT", -22)]
+    public void ALiftOfTheSitesUfoTakesTheSpeedOfTheReferences64BitBuild(string trajectory, int speed)
     {
         TestFixtures.LoadVerifiedManifest("strategic-site-timer");
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
@@ -235,14 +281,18 @@ public sealed class StrategicWorldSiteUfoTests
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         AdvanceUnblocked(campaign, 360);
-        AssertTimeBlocked(campaign, "Mission site UFO reactivation speed exceeds the supported range.");
+        AdvanceUnblocked(campaign, 1);
+        // UfoTrajectory::applySpeedPercentage multiplies by a size_t and cuts the quotient to an int (ADR 0058). The step follows in the same tick.
+        var lifted = Assert.Single(campaign.Capture().World.Ufos);
+        Assert.Equal((UfoStatus.Flying, speed), (lifted.Status, lifted.Speed));
+        Reload(content, campaign, 17, "site-ufo-wrapped-lift.sav");
     }
 
     [Theory]
-    [InlineData("UFO_NEGATIVE_LIFT_MAXIMUM", "TRAJ_NORMAL_NEGATIVE_LIFT", "RACE_A")]
-    [InlineData("UFO_OVERFLOW_LIFT_MAXIMUM", "TRAJ_NORMAL_NEGATIVE_LIFT", "RACE_B")]
-    [InlineData("UFO_SCOUT", "TRAJ_SITE_OVERFLOW_LIFT", "RACE_A")]
-    public void UnsafeOrdinaryLiftStopsBeforeSiteExpiry(string rule, string trajectory, string race)
+    [InlineData("UFO_NEGATIVE_LIFT_MAXIMUM", "TRAJ_NORMAL_NEGATIVE_LIFT", "RACE_A", 1100)]
+    [InlineData("UFO_OVERFLOW_LIFT_MAXIMUM", "TRAJ_NORMAL_NEGATIVE_LIFT", "RACE_B", null)]
+    [InlineData("UFO_SCOUT", "TRAJ_SITE_OVERFLOW_LIFT", "RACE_A", -22)]
+    public void AnOrdinaryLiftIsRefusedOnlyForAMaximumPastTheRange(string rule, string trajectory, string race, int? speed)
     {
         TestFixtures.LoadVerifiedManifest("strategic-site-timer");
         var content = StrategicReadinessTestContent.Load(
@@ -262,9 +312,36 @@ public sealed class StrategicWorldSiteUfoTests
             },
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
+        if (speed is { } expected)
+        {
+            AdvanceUnblocked(campaign, 1);
+            Assert.Equal((UfoStatus.Flying, expected), (campaign.Capture().World.Ufos[0].Status, campaign.Capture().World.Ufos[0].Speed));
+            return;
+        }
         // Site counters/activity precede the UFO takeoff handler. The whole tick,
         // including clock, RNG and those site changes, must remain untouched.
         AssertTimeBlocked(campaign, "UFO speed is invalid.");
+    }
+
+    [Theory]
+    [InlineData("RACE_A", false)]
+    [InlineData("RACE_B", true)]
+    public void TheUfoOfASiteIsRefusedOnlyForAMaximumPastTheRange(string race, bool refused)
+    {
+        TestFixtures.LoadVerifiedManifest("strategic-site-timer");
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
+        var snapshot = LinkedSnapshot(content, 0);
+        snapshot = snapshot with
+        {
+            World = snapshot.World with
+            {
+                Ufos = [snapshot.World.Ufos[0] with { RuleId = "UFO_OVERFLOW_LIFT_MAXIMUM", Shield = 0 }],
+                Missions = [snapshot.World.Missions[0] with { Race = race }],
+            },
+        };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
+        if (refused) AssertTimeRefused(campaign, "Mission site UFO reactivation speed exceeds the supported range.");
+        else AdvanceUnblocked(campaign, 1);
     }
 
     [Fact]

@@ -244,11 +244,39 @@ public sealed class StrategicWorldUfoLandingTests
     }
 
     [Theory]
+    [InlineData(true, "craft", 12)]
+    [InlineData(false, "craft", 3)]
+    [InlineData(false, "ufo", 3)]
+    [InlineData(false, "", null)]
+    public void AContactThatIsLostIsToldOnlyWhereACraftOrAUfoFollowedIt(bool landed, string follower, int? marker)
+    {
+        // GeoscapeState::time30Minutes opens UfoLostState for a UFO with followers, by its marker's name of that moment.
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var snapshot = CreateCampaign(content, landed, halfHour: true).Capture();
+        var ufo = Assert.Single(snapshot.World.Ufos) with { Id = 3, Detected = true, LandId = landed ? 12 : 0, SecondsRemaining = landed ? 20 : 0 };
+        if (!landed) ufo = ufo with { Destination = WorldTargetReference.ForWaypoint(0, new(0.9, 0.5)) };
+        var target = new WorldTargetReference(WorldTargetKind.Ufo, WorldTargetReference.UfoType, ufo.Id, ufo.Longitude, ufo.Latitude) { UniqueId = ufo.UniqueId };
+        if (follower == "craft")
+            snapshot = snapshot.WithCraft("SHIP", craft => craft with
+            {
+                Logistics = craft.Logistics! with { Status = "STR_OUT", Fuel = 100, Speed = 100, Longitude = 1.2, Latitude = 0.5, Destination = target },
+            });
+        UfoSnapshot[] ufos = follower == "ufo"
+            ? [ufo, ufo with { UniqueId = 10, Id = 4, Detected = false, HunterKiller = true, Escorting = true, OriginalWaypoint = new(1.0, 0.6), Destination = target }]
+            : [ufo];
+        var campaign = RestoreUfos(content, snapshot, ufos);
+        var told = campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<UfoContactLost>().ToArray();
+        Assert.False(campaign.Capture().World.Ufos[0].Detected);
+        if (marker is null) Assert.Empty(told);
+        else Assert.Equal((ufo.UniqueId, marker.Value), (Assert.Single(told).UniqueId, told[0].MarkerId));
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public void LandingMarkerCapacityIsCheckedBeforeDetectionOrArrival(bool onGround, bool collision)
+    public void ALandingNumberPastTheRangeIsRefusedAndAHeldOneIsShared(bool onGround, bool collision)
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var snapshot = CreateCampaign(content, landed: onGround, halfHour: true, radar: true).Capture();
@@ -263,7 +291,15 @@ public sealed class StrategicWorldUfoLandingTests
             ? RestoreUfos(content, snapshot, ufo, ufo with { UniqueId = 10, LandId = 40 })
             : RestoreUfos(content, snapshot, ufo);
 
-        AssertTimeBlocked(campaign, "UFO landing marker IDs are exhausted or collide with a saved UFO.");
+        if (!collision)
+        {
+            AssertTimeRefused(campaign, OutOfRange("the half hour's tick"));
+            return;
+        }
+        // The number is only shown: a target finds its UFO by the unique number, so two ships may share one as in the reference.
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal([40, 40], campaign.Capture().World.Ufos.Select(static ship => ship.LandId));
+        Reload(content, campaign, 96, "shared-landing-number.sav");
     }
 
     [Theory]
@@ -283,7 +319,7 @@ public sealed class StrategicWorldUfoLandingTests
             Assert.Single(snapshot.World.Ufos) with { TrajectoryPoint = 1, Detected = false });
 
         if (!alreadyLanded)
-            AssertTimeBlocked(campaign, "UFO landing marker IDs are exhausted or collide with a saved UFO.");
+            AssertTimeBlocked(campaign, OutOfRange("the half hour's tick"));
         else
         {
             AdvanceOne(campaign);
@@ -309,6 +345,30 @@ public sealed class StrategicWorldUfoLandingTests
             [.. Enumerable.Range(0, count).Select(index => ufo with { UniqueId = 9 + index })]);
 
         AssertTimeBlocked(campaign, "UFO alien activity exceeds the supported range.");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void ADoubledLandedScoreIsLimitedByTheSumAlone(int sign)
+    {
+        const int score = 1_500_000_000; // Twice this leaves the range, but not once it balances the saved activity.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$"""
+            ufos:
+              - {type: UFO_GREAT_SCORE, speedMax: 2200, damageMax: 50, missionScore: {{sign * score}}}
+            """);
+        var snapshot = CreateCampaign(content, landed: true, halfHour: true).Capture();
+        var ufo = Assert.Single(snapshot.World.Ufos) with { RuleId = "UFO_GREAT_SCORE", SecondsRemaining = 20 };
+        AssertTimeRefused(RestoreUfos(content, snapshot, ufo), "UFO alien activity exceeds the supported range.");
+
+        var campaign = RestoreUfos(content, snapshot with
+        {
+            Regions = [Assert.Single(snapshot.Regions) with { ActivityAlien = [-sign * score] }],
+            Countries = [Assert.Single(snapshot.Countries) with { ActivityAlien = [-sign * score] }],
+        }, ufo);
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal(sign * score, Assert.Single(campaign.Capture().Regions).ActivityAlien[^1]);
+        Assert.Equal(sign * score, Assert.Single(campaign.Capture().Countries).ActivityAlien[^1]);
     }
 
     [Theory]

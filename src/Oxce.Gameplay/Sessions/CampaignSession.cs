@@ -481,7 +481,7 @@ public sealed class CampaignSession
             {
                 result = ExecuteAsHost(command);
             }
-            catch (Exception error) when (error is InvalidOperationException or ArgumentException or InvalidDataException or OverflowException)
+            catch (Exception error) when (error is InvalidOperationException or ArgumentException or KeyNotFoundException or InvalidDataException or OverflowException)
             {
                 _dogfightElapsed = TimeSpan.Zero;
                 Post(new HostNotice(command, [], error.Message));
@@ -507,7 +507,7 @@ public sealed class CampaignSession
         {
             step = Clock.Tick(elapsed);
         }
-        catch (Exception error) when (error is InvalidOperationException or InvalidDataException or OverflowException)
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException or KeyNotFoundException or InvalidDataException or OverflowException)
         {
             // A failure after the transaction gate may leave the tick partly applied.
             var fault = "Time stopped after an internal error; load a save to continue. " + error.Message;

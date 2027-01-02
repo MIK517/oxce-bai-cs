@@ -94,9 +94,59 @@ public sealed class StrategicBaseAttackTests
         return (content, CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11)), owner.Id);
     }
 
+    [Fact]
+    public void AHunterWhoseTargetItsFightDestroyedOverTheBaseAssaultsItAndHuntsNoMore()
+    {
+        var (content, campaign, baseId) = Create(defended: true);
+        var start = campaign.Capture();
+        var place = new WorldPosition(start.Bases[0].Longitude, start.Bases[0].Latitude);
+        start = start.WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with
+            { Status = "STR_OUT", Fuel = 100, Damage = 100, Speed = 0, Longitude = place.Longitude, Latitude = place.Latitude, Destination = null },
+        });
+        var ship = start.Bases[0].Crafts.First(static craft => craft.RuleId == "SHIP");
+        start = start with
+        {
+            World = start.World with
+            {
+                Ufos = [start.World.Ufos[0] with
+                {
+                    HunterKiller = true, Hunting = true, HuntMode = 1, OriginalWaypoint = place,
+                    Destination = new(WorldTargetKind.Craft, "SHIP", ship.Id, place.Longitude, place.Latitude),
+                }],
+            },
+        };
+        campaign = CampaignState.Restore(start, content, new SplitMix64RandomSource(11));
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.Empty(events.OfType<CampaignActionBlocked>());
+        Assert.Equal(baseId, Assert.Single(events.OfType<BaseDefenseStarted>()).BaseId);
+        var ufo = Assert.Single(campaign.Capture().World.Ufos);
+        Assert.Equal((false, 1), (ufo.Hunting, ufo.TrajectoryPoint));
+    }
+
     private const string RuntimeTrajectory = "__RETALIATION_ASSAULT_RUN";
 
     private static ICampaignBaseDefenseQuery Query(CampaignState campaign) => campaign.GetQuery<ICampaignBaseDefenseQuery>()!;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAssaultFromOffTheGlobeStandsOnItAtItsBase(bool defended)
+    {
+        // Its last step ends at the base's own numbers (Phase 8 branch 6 S15).
+        var (content, campaign, _) = Create(defended);
+        var snapshot = campaign.Capture();
+        var ufo = snapshot.World.Ufos[0];
+        campaign = CampaignState.Restore(snapshot with
+        {
+            World = snapshot.World with { Ufos = [ufo with { Longitude = ufo.Longitude + Math.PI, Latitude = Math.PI - ufo.Latitude }] },
+        }, content, new SplitMix64RandomSource(17));
+        Assert.NotNull(campaign.Capture().World.Ufos[0].RawPoint);
+        AdvanceUnblocked(campaign, 1);
+        var arrived = campaign.Capture().World.Ufos[0];
+        Assert.Equal((1, null), (arrived.TrajectoryPoint, arrived.RawPoint));
+    }
 
     [Fact]
     public void APromotedTickThatOpensTheDefenseWindowAdoptsItWithTheParkedUfo()
@@ -105,17 +155,13 @@ public sealed class StrategicBaseAttackTests
         // the campaign that adopts the shadow takes the live record back and the window with it (S15e).
         var (content, original, baseId) = Create(defended: true);
         var snapshot = original.Capture();
-        var previous = CampaignState.TestCapabilities.Value;
-        CampaignState.TestCapabilities.Value = _ => [new DelegatedCampaignCapability(registry =>
-            registry.Restriction(9_990, "test restriction", static (_, _, _) => "Test restriction: every tick is promoted."))];
-        CampaignState campaign;
-        try { campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11)); }
-        finally { CampaignState.TestCapabilities.Value = previous; }
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
         var control = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
         var promoted = CampaignState.PromotedTicks;
 
+        // The UFO arrives at the base, which is an event of a five-second tick.
         var result = campaign.Execute(new AdvanceCampaignTime(1));
-        var expected = control.Execute(new AdvanceCampaignTime(1));
+        var expected = Direct(() => control.Execute(new AdvanceCampaignTime(1)));
 
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
@@ -128,8 +174,27 @@ public sealed class StrategicBaseAttackTests
         var answered = campaign.Execute(new ResolveBaseDefense(baseId, Fire: true)).Events;
         var expectedAnswer = control.Execute(new ResolveBaseDefense(baseId, Fire: true)).Events;
         Assert.Equal(expectedAnswer.Select(static e => e.GetType()), answered.Select(static e => e.GetType()));
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        AssertSameState(control.Capture(), campaign.Capture());
         Assert.Equal(control.Random.State, campaign.Random.State);
+    }
+
+    [Fact]
+    public void APromotedTickWhoseAssaultMeetsNoDefensesIsAdoptedLikeTheControl()
+    {
+        // The attack is over in the tick and leaves its destroyed UFO without a destination, which the shadow's validation takes.
+        var (content, original, _) = Create(defended: false);
+        var snapshot = original.Capture();
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
+        var control = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
+        var expected = Direct(() => control.Execute(new AdvanceCampaignTime(1)).Events);
+        var promoted = CampaignState.PromotedTicks;
+
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        Assert.Single(events.OfType<DeploymentRequested>());
+        Assert.Equal(expected.Select(static e => e.ToString()), events.Select(static e => e.ToString()));
+        AssertSameState(control.Capture(), campaign.Capture());
     }
 
     [Theory]
@@ -150,6 +215,28 @@ public sealed class StrategicBaseAttackTests
         Assert.Equal(defended, events.Any(static e => e is BaseDefenseStarted));
         var capture = named.Capture();
         Assert.Equivalent(capture with { Bases = [capture.Bases[0] with { Name = "" }, .. capture.Bases.Skip(1)] }, unnamed.Capture(), strict: true);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(400)]
+    public void AnAssaultWhoseBaseIsGoneFliesOnToAPlaceOnTheGlobe(int latitude)
+    {
+        // Two folds would bring a latitude of 400 degrees back; Target's setters fold once.
+        var zones = string.Join(", ", Enumerable.Repeat($"[[8, 8, {latitude}, {latitude}]]", 6));
+        var snapshot = Create(defended: false).Campaign.Capture();
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"],
+            Defense + $"\nregions:\n  - {{type: REGION, missionZones: [{zones}]}}\n", extraRulesAfterOverlays: true);
+        snapshot = snapshot with { Bases = [snapshot.Bases[0] with { Latitude = snapshot.Bases[0].Latitude + 0.05 }, .. snapshot.Bases.Skip(1)] };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
+        if (latitude > 270)
+        {
+            AssertTimeRefused(campaign, "A mission area can generate an invalid UFO waypoint.");
+            return;
+        }
+        AdvanceUnblocked(campaign, 1);
+        Assert.Single(campaign.Capture().World.Missions);
+        Assert.DoesNotContain(campaign.Capture().World.Ufos, static ufo => ufo.Status == UfoStatus.Flying);
     }
 
     [Fact]
@@ -325,6 +412,30 @@ public sealed class StrategicBaseAttackTests
     }
 
     [Fact]
+    public void ASiteNamesNoUfoThatWentWithItsRetaliation()
+    {
+        // The site of a wave of the same mission waits with its UFO (respawnUfoAfterSiteDespawn). BaseDestroyedState deletes the
+        // mission's UFOs; the reference's site keeps the pointer, and a load finds no UFO and clears it.
+        var (content, campaign, _) = Create(defended: false, defenders: false);
+        var snapshot = campaign.Capture();
+        var (ufo, world) = (snapshot.World.Ufos[0], snapshot.World);
+        var dormant = ufo with { UniqueId = 10, Id = 4, Status = UfoStatus.IgnoreMe, Longitude = 1, Latitude = 0.5, Destination = null, Speed = 0 };
+        campaign = CampaignState.Restore(snapshot with
+        {
+            World = world with
+            {
+                Missions = [world.Missions[0] with { LiveUfos = 2 }],
+                Ufos = [ufo, dormant],
+                MissionSites = [new MissionSiteSnapshot(1, "MISSION_SITE", "SITE_DEPLOY", "RACE_A", 1, 0.5, 36000) { UfoUniqueId = 10 }],
+            },
+        }, content, new SplitMix64RandomSource(11));
+        Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<BaseDestroyed>());
+        var after = campaign.Capture().World;
+        Assert.Empty(after.Ufos);
+        Assert.Equal(0, Assert.Single(after.MissionSites).UfoUniqueId);
+    }
+
+    [Fact]
     public void ANuclearMissileDestroysAGarrisonedBase()
     {
         var (_, campaign, baseId) = Create(defended: false, ufoRules: Missiles(-1, stopChance: 100));
@@ -337,6 +448,147 @@ public sealed class StrategicBaseAttackTests
         // The retaliation mission went with the base, so the stop chance has nothing left to interrupt.
         Assert.Empty(captured.World.Missions);
         Assert.Empty(captured.World.Ufos);
+    }
+
+    [Theory]
+    [InlineData(false)] // the window opens in the tick of the missile
+    [InlineData(true)] // the craft's own, opened and minimized before the missile arrives: a window in which the UFO attacks cannot be minimized, and holds the clock
+    public void AMissileThatDestroysABaseTakesTheWindowsOfItsMissionsUfosWithIt(bool open)
+    {
+        // The hunter is a UFO of the retaliation mission, which goes with the base; its craft is another base's and stays (finding A-2).
+        var (content, created, baseId) = Create(defended: false, ufoRules: Missiles(-1));
+        var snapshot = created.Capture();
+        var missile = snapshot.World.Ufos[0];
+        var first = snapshot.Bases[0];
+        var ship = first.Crafts.First(static craft => craft.RuleId == "SHIP");
+        ship = ship with
+        {
+            Logistics = ship.Logistics! with { Status = "STR_OUT", Fuel = 100, Speed = 0, Longitude = 0.8, Latitude = 0.3, Destination = null },
+        };
+        if (open)
+            ship = ship with { Logistics = ship.Logistics! with { Speed = 6000, Destination = new(WorldTargetKind.Ufo, WorldTargetReference.UfoType, 4, 0.8, 0.3) { UniqueId = 10 } } };
+        snapshot = snapshot with
+        {
+            Bases =
+            [
+                first with { Crafts = [], Soldiers = [] },
+                first with { Id = baseId + 1, Name = "Beta", Longitude = 0.5, Latitude = -0.3, Crafts = [ship], Soldiers = [], Transfers = [] },
+            ],
+            World = snapshot.World with
+            {
+                Ufos = [missile with
+                {
+                    UniqueId = 10, Id = 4, RuleId = "UFO_SCOUT", TrajectoryId = "TRAJ_PATROL", Longitude = 0.8, Latitude = 0.3, Hunting = !open, OriginalWaypoint = new(1.0, 0.6), Detected = open,
+                    Destination = open ? WorldTargetReference.ForWaypoint(0, new(1.0, 0.6)) : new(WorldTargetKind.Craft, "SHIP", ship.Id, 0.8, 0.3),
+                }, open ? missile with { Longitude = first.Longitude - 0.002 } : missile],
+            },
+        };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        if (open)
+        {
+            Assert.Empty(campaign.Execute(new MinimizeInterception(Assert.Single(events.OfType<InterceptionStarted>()).Interception)).Events);
+            for (var tick = 0; tick < 20 && !events.OfType<BaseDestroyed>().Any(); tick++)
+            {
+                Assert.True(Assert.Single(campaign.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions()).Minimized);
+                events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+            }
+        }
+        Assert.Equal(baseId, Assert.Single(events.OfType<BaseDestroyed>()).BaseId);
+        Assert.Empty(events.OfType<InterceptionStarted>());
+        Assert.Empty(campaign.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions());
+        Assert.Empty(campaign.Capture().World.Ufos);
+        var left = Assert.Single(Assert.Single(campaign.Capture().Bases).Crafts).Logistics!;
+        // Target::~Target sends the craft that flew to the UFO home.
+        Assert.Equal(("STR_OUT", open ? WorldTargetKind.Base : null), (left.Status, left.Destination?.Kind));
+        AdvanceUnblocked(campaign, 1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnAssaultThatLandsAtItsBaseIsNoLostContact(bool defended)
+    {
+        // GeoscapeState::time5Seconds names UfoLostState only where the UFO is gone for another reason (finding B-9).
+        var (content, campaign, _) = Create(defended);
+        var snapshot = campaign.Capture();
+        var ufo = snapshot.World.Ufos[0] with { Detected = true };
+        var target = new WorldTargetReference(WorldTargetKind.Ufo, WorldTargetReference.UfoType, ufo.Id, ufo.Longitude, ufo.Latitude) { UniqueId = ufo.UniqueId };
+        snapshot = (snapshot with { World = snapshot.World with { Ufos = [ufo] } }).WithCraft("SHIP", craft => craft with
+        { Logistics = craft.Logistics! with { Status = "STR_OUT", Fuel = 100, Longitude = craft.Logistics.Longitude + 0.5, Destination = target } });
+        var events = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11)).Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.Equal(defended, events.OfType<BaseDefenseStarted>().Any());
+        Assert.Equal(!defended, events.OfType<DeploymentRequested>().Any());
+        Assert.Empty(events.OfType<UfoContactLost>());
+    }
+
+    [Theory]
+    [InlineData(5, false)] // its own rounds: resetAmmoMissingReported
+    [InlineData(0, true)] // nothing fired
+    public void AFacilityThatFiresItsRoundsMayTellAgainThatTheyAreMissing(int ammo, bool told)
+    {
+        // Finding B-10.
+        var (content, campaign, baseId) = Create(defended: false, facilities: """
+              - type: DEF_SHELLS
+                mapName: LOGISTICS
+                defense: 1
+                hitRatio: 0
+                ammoMax: 5
+                ammoNeeded: 5
+                rearmRate: 1
+                ammoItem: BULKY
+
+            """);
+        var snapshot = campaign.Capture();
+        var owner = snapshot.Bases[0];
+        campaign = CampaignState.Restore(snapshot with
+        { Bases = [owner with { Facilities = [.. owner.Facilities, new("DEF_SHELLS", 3, 3, 0, ammo, true, false, false)] }, .. snapshot.Bases.Skip(1)] }, content, new SplitMix64RandomSource(11));
+        campaign.Execute(new AdvanceCampaignTime(1));
+        campaign.Execute(new ResolveBaseDefense(baseId, Fire: true));
+        var after = campaign.Capture().Bases[0].Facilities.Single(static facility => facility.RuleId == "DEF_SHELLS");
+        Assert.Equal((0, told), (after.Ammo, after.AmmoMissingReported));
+    }
+
+    [Fact]
+    public void AMissileThatDestroysTheBaseOfACraftUnderAttackInTheSameTickLeavesNoWindow()
+    {
+        // The hunter comes first in the pass of the UFOs, so its window waits to open when the craft goes with its base. The
+        // reference keeps a dangling pointer to the craft there.
+        var (content, created, baseId) = Create(defended: false, ufoRules: Missiles(-1));
+        var snapshot = created.Capture();
+        var missile = snapshot.World.Ufos[0];
+        snapshot = (snapshot with
+        {
+            World = snapshot.World with
+            {
+                Missions = [snapshot.World.Missions[0], new AlienMissionSnapshot(5, "MISSION_SCOUT", "REGION", "RACE_A", 1, 0, 1500, 1, -1)],
+                Ufos = [missile with
+                {
+                    UniqueId = 10,
+                    Id = 4,
+                    RuleId = "UFO_SCOUT",
+                    MissionId = 5,
+                    TrajectoryId = "TRAJ_PATROL",
+                    Longitude = 0.8,
+                    Latitude = 0.3,
+                    Hunting = true,
+                    OriginalWaypoint = new(1.0, 0.6),
+                    Destination = new(WorldTargetKind.Craft, "SHIP", 1, 0.8, 0.3),
+                }, missile],
+            },
+        }).WithCraft("SHIP", static craft => craft with
+        {
+            Logistics = craft.Logistics! with { Status = "STR_OUT", Fuel = 100, Speed = 0, Longitude = 0.8, Latitude = 0.3, Destination = null },
+        });
+        CampaignState Restored(CampaignSnapshot state) => CampaignState.Restore(state, content, new SplitMix64RandomSource(11));
+        // Without the missile the hunter's window opens in this tick.
+        AssertInterceptionStarts(Restored(snapshot with { World = snapshot.World with { Ufos = [snapshot.World.Ufos[0]] } }), ufoAttacking: true);
+
+        var campaign = Restored(snapshot);
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.Equal(baseId, Assert.Single(events.OfType<BaseDestroyed>()).BaseId);
+        Assert.Empty(events.OfType<InterceptionStarted>());
+        Assert.Empty(campaign.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions());
     }
 
     [Fact]
@@ -360,6 +612,35 @@ public sealed class StrategicBaseAttackTests
         // The base survives, and its retaliation mission may strike again.
         Assert.Single(after.World.Missions);
         Assert.Empty(result.Events.OfType<BaseDestroyed>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheCargoOfACraftThatMissilesDestroySaturatesAFullStock(bool defended)
+    {
+        // The window can be neither saved nor left, so its answer has no refusal for a stock; a tick without it plays the same.
+        var (content, campaign, baseId) = Create(defended, ufoRules: Missiles(100));
+        var snapshot = campaign.Capture();
+        var owner = snapshot.Bases[0];
+        snapshot = snapshot with
+        {
+            Bases = [owner with
+            {
+                Crafts = [.. owner.Crafts.Select(static craft => craft with { Logistics = craft.Logistics! with { Items = new Dictionary<string, int> { ["BULKY"] = 2, ["SUPPLY"] = 3 } } })],
+                Items = new Dictionary<string, int> { ["BULKY"] = int.MaxValue - 1, ["SUPPLY"] = 1 },
+            }, .. snapshot.Bases.Skip(1)],
+        };
+        campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        if (defended) events = campaign.Execute(new ResolveBaseDefense(baseId, Fire: false)).Events;
+        Assert.Empty(events.OfType<CampaignActionBlocked>());
+        Assert.Single(events.OfType<BaseDamagedByMissiles>());
+        var after = campaign.Capture().Bases[0];
+        var lost = owner.Crafts.Count - after.Crafts.Count;
+        Assert.True(lost > 0);
+        Assert.Equal((int.MaxValue, 1 + 3 * lost), (after.Items["BULKY"], after.Items["SUPPLY"]));
+        Assert.Null(campaign.QueryFault());
     }
 
     [Fact]
@@ -506,6 +787,49 @@ public sealed class StrategicBaseAttackTests
         Assert.DoesNotContain(owner.Soldiers, static soldier => soldier.Personal?.Training == true);
     }
 
+    [Theory]
+    [InlineData(2, 12)]
+    [InlineData(0, 0)]
+    public void ALossLeavesStaffAndTraineesWhereTheRoomsLeftAreEnoughPastTheRange(int left, int staff)
+    {
+        const string Rooms = """
+              - type: TEST_VAST
+                mapName: LOGISTICS
+                labs: 2000000000
+                workshops: 2000000000
+                trainingRooms: 2000000000
+                psiLabs: 2000000000
+                missileAttraction: 0
+              - type: TEST_VAST_HIT
+                mapName: LOGISTICS
+                labs: 2000000000
+                workshops: 2000000000
+                trainingRooms: 2000000000
+                psiLabs: 2000000000
+
+            """;
+        const string Manufacture = """
+            manufacture:
+              - {name: TEST_MAKE, category: STR_TEST, time: 100, producedItems: {SUPPLY: 1}}
+
+            """;
+        var (_, campaign, before) = Missiled(1, Rooms, owner => owner with
+        {
+            Facilities = [Built("TEST_LIFT", 1, 1), Built("TEST_VAST_HIT", 2, 1), .. Enumerable.Range(0, left).Select(static y => Built("TEST_VAST", 1, y * 2))],
+            Research = [new ResearchProjectSnapshot("UNLOCK", 12, 0, 1000)],
+            Productions = [new ProductionSnapshot("TEST_MAKE", 12, 0, 5, false, false, false, new Dictionary<string, int>())],
+            Soldiers = [.. owner.Soldiers.Select(static soldier => soldier with { Personal = soldier.Personal! with { Training = true, PsiTraining = true } })],
+        }, rules: Manufacture);
+
+        var damaged = Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<BaseDamagedByMissiles>());
+        Assert.Equal([new DestroyedFacilityCount("TEST_VAST_HIT", 1)], damaged.Destroyed);
+        var owner = campaign.Capture().Bases[0];
+        Assert.Equal((staff, before.Scientists + 12 - staff), (Assert.Single(owner.Research).Assigned, owner.Scientists));
+        // A production left without engineers is cancelled.
+        Assert.Equal((staff, before.Engineers + 12 - staff), (owner.Productions.Sum(static production => production.Assigned), owner.Engineers));
+        Assert.All(owner.Soldiers, soldier => Assert.Equal((left != 0, left != 0), (soldier.Personal!.Training, soldier.Personal.PsiTraining)));
+    }
+
     [Fact]
     public void AnEmptyHangarsLossCancelsCraftProductionThatNoLongerFitsAndLostStorageDropsItemTransfers()
     {
@@ -552,6 +876,51 @@ public sealed class StrategicBaseAttackTests
         Assert.Equal(before.Engineers + 6, owner.Engineers);
         Assert.Equal([901], owner.Transfers.Select(static transfer => transfer.Id));
         Assert.Equal(before.Crafts.Count, owner.Crafts.Count);
+    }
+
+    [Fact]
+    public void TheCrewOfACraftLostOnItsWayToAnEmptyHangarArrivesWithoutIt()
+    {
+        // Base::damageFacility drops the craft's transfer alone. Its crew named a craft that is not there, which stopped the campaign at
+        // the next copy; a load gives such a soldier no craft (Phase 8 branch 6 S19, finding R8-2).
+        const string Rooms = """
+              - type: TEST_HANGAR
+                mapName: LOGISTICS
+                crafts: 1
+                hangarType: 7
+
+            """;
+        const string Crafts = """
+            crafts:
+              - type: TEST_CRAFT
+                hangarType: 7
+
+            """;
+        var (_, campaign, before) = Missiled(1, Rooms, owner =>
+        {
+            var crew = owner.Soldiers[0] with { Personal = owner.Soldiers[0].Personal! with { CraftType = "TEST_CRAFT", CraftId = 31 } };
+            return owner with
+            {
+                Facilities = [Built("TEST_LIFT", 1, 1), Built("TEST_HANGAR", 2, 1)],
+                Soldiers = [.. owner.Soldiers.Skip(1)],
+                Transfers =
+                [
+                    new TransferSnapshot(900, 1, CampaignTransferKind.Soldier, crew.RuleId, 1, crew),
+                    new TransferSnapshot(901, 1, CampaignTransferKind.Craft, "TEST_CRAFT", 1, Craft: new CraftSnapshot("TEST_CRAFT", 31)
+                    { Logistics = new CraftLogisticsState(0, 0, "STR_READY", [], new Dictionary<string, int>(), []) }),
+                ],
+            };
+        }, rules: Crafts);
+
+        Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<BaseDamagedByMissiles>());
+        var left = Assert.Single(campaign.Capture().Bases[0].Transfers);
+        Assert.Equal((900, "", 0), (left.Id, left.Soldier!.Personal!.CraftType, left.Soldier.Personal.CraftId));
+        // Past the next copies, to the crew's arrival.
+        for (var ticks = 0; ticks < 720;) ticks += Assert.IsType<CampaignTimeAdvanced>(campaign.Execute(new AdvanceCampaignTime(720 - ticks)).Events[0]).Summary.TickCount;
+        var owner = campaign.Capture().Bases[0];
+        Assert.Empty(owner.Transfers);
+        Assert.Equal(before.Soldiers.Count + 1, owner.Soldiers.Count);
+        Assert.Null(campaign.QueryFault());
     }
 
     [Theory]
@@ -678,6 +1047,28 @@ public sealed class StrategicBaseAttackTests
     }
 
     [Fact]
+    public void DefensesThatFireTheLastFreeRoundLeaveTheStoredVehiclesTheirs()
+    {
+        // Base::setupDefenses takes the vehicles and their clips out of the stores before a defense loads from what is left
+        // (Phase 8 branch 6 S19, finding R9-1). Two vehicles take two clips each, and one clip is free for the one shot.
+        const string Cannon = """
+              - type: DEF_CANNON
+                defense: 1
+                hitRatio: 0
+                ammoNeeded: 1
+                ammoItem: VEHICLE_AMMO
+
+            """;
+        var stores = new Dictionary<string, int> { ["VEHICLE"] = 2, ["VEHICLE_AMMO"] = 5 };
+        var (_, campaign, baseId) = Create(defended: true, defenders: false, stores: stores, facilities: Cannon);
+        campaign.Execute(new AdvanceCampaignTime(1));
+        var request = Assert.Single(campaign.Execute(new ResolveBaseDefense(baseId, Fire: true)).Events.OfType<DeploymentRequested>()).Request;
+        Assert.Equal(["VEHICLE", "VEHICLE"], request.Vehicles);
+        var items = campaign.Capture().Bases[0].Items;
+        Assert.Equal((2, 4), (items["VEHICLE"], items.GetValueOrDefault("VEHICLE_AMMO")));
+    }
+
+    [Fact]
     public void StoredVehiclesCompetingForTooFewClipsAreServedInRuleOrder()
     {
         // Three clips load one vehicle: the first-loaded vehicle rule takes them (ADR 0034).
@@ -759,5 +1150,36 @@ public sealed class StrategicBaseAttackTests
         handOver.BriefBaseDefense(otherId);
         handOver.BriefBaseDefense(otherId + 1000);
         Assert.True(other.Capture().Bases[0].RetaliationTarget);
+    }
+
+    [Fact]
+    public void StaffThatALostFacilitySendsBackEndsAtTheRange()
+    {
+        // No limit holds the free and the assigned staff of a base together.
+        const string More = """
+              - {type: TEST_SHOP, mapName: LOGISTICS, workshops: 10}
+
+            research: [{name: TEST_TOPIC, cost: 100}]
+            manufacture: [{name: TEST_PRODUCT, time: 100, producedItems: {SUPPLY: 1}}]
+
+            """;
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], Defense.TrimEnd() + "\n" + More);
+        var snapshot = CreateSnapshot(content, "Freed staff");
+        var campaign = CampaignState.Restore(snapshot with
+        {
+            Bases = [snapshot.Bases[0] with
+            {
+                Facilities = [Built("TEST_LIFT", 2, 2), Built("TEST_LAB", 3, 2), Built("TEST_SHOP", 2, 3)],
+                Scientists = int.MaxValue - 2,
+                Engineers = int.MaxValue - 2,
+                Crafts = [], Soldiers = [], Transfers = [],
+                Research = [new("TEST_TOPIC", 5, 0, 100)],
+                Productions = [new("TEST_PRODUCT", 5, 0, 1, false, false, false, new Dictionary<string, int>())],
+            }],
+        }, content, new SplitMix64RandomSource(11));
+        var owner = campaign.BaseStates[0];
+        campaign.DamageDemolishedFacilities(owner, [owner.Facilities[1], owner.Facilities[2]], static _ => { });
+        Assert.Equal((int.MaxValue, int.MaxValue), (owner.Scientists, owner.Engineers));
+        AdvanceUnblocked(campaign, 1);
     }
 }

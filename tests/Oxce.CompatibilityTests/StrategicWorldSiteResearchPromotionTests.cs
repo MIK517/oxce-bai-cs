@@ -8,8 +8,8 @@ using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// Phase 7 branch 8 S16d: the research forecast of a tick's sites that cannot prove a case (a daily research phase with no
-/// deterministic outcome, a wave it cannot enumerate) marks the tick, and a shadow plays the grants in the handlers' order.
+/// The research grants of a tick's sites beside a daily research phase with no deterministic outcome or a wave with many
+/// (Phase 7 branch 8 S16d): the shadow plays the grants in the handlers' order.
 /// </summary>
 public sealed class StrategicWorldSiteResearchPromotionTests
 {
@@ -31,11 +31,10 @@ public sealed class StrategicWorldSiteResearchPromotionTests
         }
     }
 
-    // A due wave's spawn zone of 257 areas (all the one point of CITY_SPAWN) is more than the forecast enumerates, so the site
-    // research cannot prove the wave's birth; the tick is marked and a shadow plays it. The control has 256 areas, which the
-    // forecast proves and plays unmarked; the point is the same, so both end in the same state.
+    // A due wave in the half hour of the site's research: how many areas its spawn zone has does not matter, as they are all the one
+    // point of CITY_SPAWN. 256 were once the most.
     [Fact]
-    public void AWaveWhoseSpawnZoneHasMoreAreasThanTheForecastEnumeratesRunsTheSiteResearchOnAShadow()
+    public void AWaveOfAnyNumberOfSpawnAreasIsBornBesideTheSitesResearch()
     {
         var captures = new List<CampaignSnapshot>();
         foreach (var count in new[] { 256, 257 })
@@ -44,7 +43,7 @@ public sealed class StrategicWorldSiteResearchPromotionTests
             var campaign = CampaignState.Restore(WideSnapshot(content), content, new SplitMix64RandomSource(66));
             var promoted = CampaignState.PromotedTicks;
             AdvanceUnblocked(campaign, 1);
-            Assert.Equal(count == 256 ? promoted : promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
             var after = campaign.Capture();
             Assert.Single(after.World.Ufos);
             Assert.Empty(after.World.MissionSites);
@@ -109,10 +108,9 @@ public sealed class StrategicWorldSiteResearchPromotionTests
         };
     }
 
-    // The same for a daily mission an alien base generates: its immediate wave's zone has 257 areas, so the research forecast
-    // cannot prove the generation. The control (256 areas) is proven and plays unmarked.
+    // The same for the immediate wave of a daily mission that an alien base generates.
     [Fact]
-    public void ADailyGeneratedWaveWhoseSpawnZoneHasMoreAreasThanTheForecastEnumeratesRunsTheSiteResearchOnAShadow()
+    public void ADailyGeneratedWaveOfAnyNumberOfSpawnAreasIsBornBesideTheSitesResearch()
     {
         var captures = new List<CampaignSnapshot>();
         foreach (var count in new[] { 256, 257 })
@@ -127,7 +125,7 @@ public sealed class StrategicWorldSiteResearchPromotionTests
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
             var promoted = CampaignState.PromotedTicks;
             AdvanceUnblocked(campaign, 1);
-            Assert.Equal(count == 256 ? promoted : promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
             var after = campaign.Capture();
             Assert.Equal("CORE", Assert.Single(after.ResearchDiary).RuleId);
             Assert.Single(after.World.Ufos);

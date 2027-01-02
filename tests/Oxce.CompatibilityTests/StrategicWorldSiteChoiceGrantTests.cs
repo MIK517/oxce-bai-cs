@@ -9,9 +9,6 @@ namespace Oxce.CompatibilityTests;
 
 public sealed class StrategicWorldSiteChoiceGrantTests
 {
-    private static readonly string[] ChoiceTopics = ["BONUS", "CORE"];
-    private static readonly string[] MissingChoiceTopics = ["BONUS", "MISSING"];
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -81,27 +78,11 @@ public sealed class StrategicWorldSiteChoiceGrantTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void UnchosenResearchCannotSuppressDueEventsAndKernelRestoresNoOpBranches(bool generated)
+    public void UnchosenResearchCannotSuppressDueEvents(bool generated)
     {
         var content = StrategicWorldNewbornSiteChoiceResearchTests.Content(generated, differentGrant: true, ownEvents: true);
         var initial = StrategicWorldNewbornSiteChoiceResearchTests.Snapshot(content, generated);
         AssertEventTickRuns(CampaignState.Restore(initial with { World = initial.World with { Events = [new GeoscapeEventSnapshot("OWN_A", 30)] } }, content, new SplitMix64RandomSource(17)),
             popped: generated ? [] : ["OWN_A"]);
-        var campaign = CampaignState.Restore(initial with { World = initial.World with { MissionSites = [] } }, content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        var forecast = campaign.MissionResearch.CreateForecast();
-        Assert.Null(forecast.AdvanceChoices(ChoiceTopics, false, out var conditional));
-        Assert.Contains("BONUS", conditional["BONUS"]);
-        Assert.DoesNotContain("CORE", conditional["BONUS"]);
-        Assert.Contains("CORE", conditional["CORE"]);
-        Assert.DoesNotContain("BONUS", conditional["CORE"]);
-        Assert.DoesNotContain("CORE", forecast.GuaranteedResearch);
-        Assert.DoesNotContain("BONUS", forecast.GuaranteedResearch);
-        forecast = campaign.MissionResearch.CreateForecast();
-        Assert.Null(forecast.AdvanceChoices(MissingChoiceTopics, false, out conditional));
-        Assert.DoesNotContain("BONUS", conditional["MISSING"]);
-        Assert.DoesNotContain("BONUS", forecast.GuaranteedResearch);
-        Assert.Contains("BONUS", forecast.PossibleResearch);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 }

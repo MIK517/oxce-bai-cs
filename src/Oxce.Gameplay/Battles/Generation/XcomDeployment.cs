@@ -78,9 +78,9 @@ internal sealed class XcomDeployment
             RunBaseDefense(campaign, owner);
             return;
         }
-        // The base's storage, for the debriefing (before disabled vehicles and items go back to it).
+        // The base's storage, for the debriefing, with what an event left below 0 (before disabled vehicles and items go back to it).
         _battle.BaseStorageItems = _rules.Items.Rules.Select(rule => (rule.Id, Quantity: owner.Items.GetValueOrDefault(_rules.Items.GetRequired(rule.Id))))
-            .Where(static pair => pair.Quantity > 0).ToDictionary(static pair => pair.Id, static pair => pair.Quantity, StringComparer.Ordinal).AsReadOnly();
+            .Where(static pair => pair.Quantity != 0).ToDictionary(static pair => pair.Id, static pair => pair.Quantity, StringComparer.Ordinal).AsReadOnly();
         _craftType = request.CraftTypeId;
         _craft = campaign.CraftById(owner, request.CraftId, request.CraftTypeId)?.Logistics;
         // Craft::resetTemporaryCustomVehicleDeploymentFlags.
@@ -102,7 +102,7 @@ internal sealed class XcomDeployment
             {
                 // A disabled vehicle goes back to base storage, with the clips it loads.
                 _battle.ReturnToBase(vehicle.Id, 1);
-                if (clip is not null) _battle.ReturnToBase(clip, VehicleClipsLoaded(vehicle.Id, clip));
+                if (clip is not null) _battle.ReturnToBase(clip, CraftLogistics.VehicleClipsLoaded(_rules.Items.GetRequiredValue(vehicle.Id), _rules));
                 continue;
             }
             vehicles.Add(vehicle);
@@ -144,14 +144,14 @@ internal sealed class XcomDeployment
         {
             var handle = _rules.Items.GetRequired(rule.Id);
             var quantity = owner.Items.GetValueOrDefault(handle) - taken.GetValueOrDefault(handle);
-            if (quantity > 0) storage[rule.Id] = quantity;
+            if (quantity != 0) storage[rule.Id] = quantity;
         }
         _battle.BaseStorageItems = storage.AsReadOnly();
         foreach (var (handle, quantity) in taken) _battle.TakeFromBase(_rules.Items.GetExternalId(handle), quantity);
 
         var crafts = owner.Crafts.Where(static craft => craft.Logistics is { Status: not "STR_OUT" }).Select(static craft => craft.Logistics).ToArray();
         var vehicles = crafts.SelectMany(static craft => craft.Vehicles).Select(vehicle => Vehicle(vehicle.RuleId, vehicle.Ammo))
-            .Concat(storedVehicles.Select(id => Vehicle(id, VehicleClipSize(id)))).ToArray();
+            .Concat(storedVehicles.Select(id => Vehicle(id, _equipment.VehicleClipSize(id)))).ToArray();
         foreach (var vehicle in vehicles) AddVehicle(vehicle);
         var defenders = owner.Soldiers.Where(soldier => DefendsBase(campaign, owner, soldier)).ToArray();
         var soldiers = defenders.Select(Soldier).ToArray();
@@ -208,15 +208,6 @@ internal sealed class XcomDeployment
         if (item.BattleType is RuntimeBattleItem.NoneBattleType or RuntimeBattleItem.CorpseBattleType && battle.IgnoreInCraftEquip) return false;
         var research = campaign.ArcResearch;
         return item.Requirements.All(requirement => research.IsResearched(_rules.Research.GetExternalId(requirement)));
-    }
-
-    /// <summary>RuleItem::getVehicleClipSize: the vehicle weapon's clip size when both it and its clip have one, else the clip's.</summary>
-    private int? VehicleClipSize(string vehicleItem)
-    {
-        var weapon = _rules.Items.GetRequiredValue(vehicleItem).ClipSize;
-        if (_equipment.VehicleClipAmmo(vehicleItem) is not { } clip) return weapon;
-        var ammo = _rules.Items.GetRequiredValue(clip).ClipSize;
-        return ammo > 0 && weapon > 0 ? weapon : ammo;
     }
 
     /// <summary>
@@ -281,14 +272,6 @@ internal sealed class XcomDeployment
                 if (request.Items.GetValueOrDefault(_rules.Items.GetExternalId(ammo)) > 0)
                     categories = categories.Concat(_rules.Items[ammo].Value.Categories);
         return condition.IsItemPermitted(itemType, categories);
-    }
-
-    /// <summary>RuleItem::getVehicleClipsLoaded: the clips that fill the vehicle (the weapon's capacity over the clip's), or the clip size.</summary>
-    private int VehicleClipsLoaded(string vehicleItem, string clip)
-    {
-        var weapon = _rules.Items.GetRequiredValue(vehicleItem).ClipSize;
-        var ammo = _rules.Items.GetRequiredValue(clip).ClipSize;
-        return ammo > 0 && weapon > 0 ? weapon / ammo : ammo;
     }
 
     private Vehicle Vehicle(string itemId, int? ammo)

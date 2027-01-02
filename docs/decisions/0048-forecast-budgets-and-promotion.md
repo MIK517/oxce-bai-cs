@@ -1,8 +1,11 @@
 # ADR 0048: Forecast work budgets mark; then every half-hour and longer tick is promoted
 
 Status: accepted for Phase 8 (planning slice, 2026-12-13; maintainer's choice). Part 1 is Phase 8 branch 1 S1, part 2
-is branch 6 ([Phase 8 plan](../phase-8-plan.md)). Amends [ADR 0035](0035-staged-ticks-on-a-shadow-copy.md) ("Forecasts
-kept").
+is branch 6 ([Phase 8 plan](../phase-8-plan.md)), whose [ADR 0058](0058-longer-ticks-on-a-shadow.md) carries it out and
+goes further: the maintainer left the level to the branch on 2026-12-31, and since its S5 ten-minute ticks are promoted too, and a
+five-second tick by a test of its events. With them part 1 ends: no forecast runs on the campaign before a tick, so there is
+no budget to exhaust and no mark to set; its S14 deleted `ForecastLimits` and the marks, so part 1 below is history. Its S1 made the measurement that part 2 asks for. Amends
+[ADR 0035](0035-staged-ticks-on-a-shadow-copy.md) ("Forecasts kept").
 
 ## Context
 
@@ -36,7 +39,8 @@ and runs on a shadow, whose execution needs no forecast.
   (they become marks, one mark reason per family, listed as the world's marks are in `CampaignWorld.WorldMarkReasons`)
   and bounds the execution itself needs, where a loop or an identity would overflow or never end (they stay refusals,
   in the inventory's bounds class).
-- **The pass stays complete.** Execution reads the pass the preflight builds (ADR 0035; `CampaignWorldPreflightPass`).
+- **The pass stays complete.** Execution read the pass the preflight built (ADR 0035; `CampaignWorldPreflightPass`, gone since
+  Phase 8 branch 6 S10, as no handler reads one any more; the ceiling below still holds for the forecasts that are left).
   The shadow repeats the tick's preflight, and there a forecast runs with its work budget lifted to 1,000 times its
   bound (`ForecastLimits.UnbudgetedCeiling`), so the pass execution reads is complete on any save the budgets were sized
   for. The ceiling is not unbounded because not every forecast does only execution's work: some charges are products of
@@ -49,6 +53,7 @@ and runs on a shadow, whose execution needs no forecast.
   mark this would keep the cliff where budgets were exhausted before (a month tick's later levels, audit ST1). A stage
   recheck runs before any real change, so a budget mark found there promotes the whole tick instead: the stage shadow
   is dropped and the tick runs from its start on a promoted shadow. Other marks found at a stage point stay refusals.
+  (Until Phase 8 branch 6: only a tick that is already on a shadow has stage points since, [ADR 0058](0058-longer-ticks-on-a-shadow.md).)
 - **Regression check.** `PrivateStrategicOneDayTests`' headroom measure becomes a check: with the bound divided past a
   save's peak the day now completes by promotion in the undivided day's state, and the headroom per save (the largest
   divisor at which no preflight meets a budget, with the bound on the campaign budget's peak charge it gives) is
@@ -56,8 +61,9 @@ and runs on a shadow, whose execution needs no forecast.
   divisor (`ForecastLimits.WorkBoundDivisor`, now `[ThreadStatic]`) becomes an `AsyncLocal`, as AGENTS.md asks of test
   switches.
 
-**Part 2 (branch 6).** Every half-hour and longer tick runs on a shadow and is adopted; the five-second level keeps
-its own preflight (17,280 ticks a day are too many to copy). The forecasts whose only job is to prove those ticks,
+**Part 2 (branch 6; the level amended by [ADR 0058](0058-longer-ticks-on-a-shadow.md#the-level-is-ten-minutes)).** Every
+half-hour and longer tick runs on a shadow and is adopted; the five-second level keeps
+its own preflight (17,280 ticks a day are too many to copy; it has the test of its events instead since branch 6 S5). The forecasts whose only job is to prove those ticks,
 and their work-limit and "requires world simulation" sentences, are deleted. Conditions, checked at the branch's S0:
 
 - the allocation of a vanilla and a Rosigma game day with every tick promoted is measured against the
@@ -74,5 +80,5 @@ and their work-limit and "requires world simulation" sentences, are deleted. Con
   costs one shadow copy. An execution bound can still refuse a tick, as before.
 - The refusal inventory's bounds class shrinks in part 1 and the forecasts' sentences go in part 2; a strategic rule
   that runs in a tick and is added after part 2 (the newborn wave case) is written once, on the execution path.
-- A promoted tick is not profiled per handler today (`CampaignTimeProfile` records its preflight only); part 2 adds the
+- A promoted tick was not profiled per handler (`CampaignTimeProfile` recorded its preflight only); part 2 added the
   shadow's time to the profile.

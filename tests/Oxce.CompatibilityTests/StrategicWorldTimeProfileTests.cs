@@ -11,10 +11,10 @@ public sealed class StrategicWorldTimeProfileTests
     [Fact]
     public void AProfileTimesEveryPhaseWithoutChangingTheCampaign()
     {
-        // Counts the calls of unstaged ticks, also in a staging verification run (ADR 0035).
+        // Counts the calls of the game's ticks, also in the staged mode (ADR 0058). Twenty minutes: two ticks are promoted.
         CampaignState.StageEveryTick = false;
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var snapshot = CreateSnapshot(content, "Profile").WithCraft("SHIP", craft => craft with
+        var snapshot = (CreateSnapshot(content, "Profile") with { Time = new CampaignTime(1, 1, 1, 1999, 1, 0, 0) }).WithCraft("SHIP", craft => craft with
         {
             Logistics = craft.Logistics! with { Status = "STR_READY", Fuel = 100, Weapons = [], Items = new Dictionary<string, int>() },
         });
@@ -30,17 +30,42 @@ public sealed class StrategicWorldTimeProfileTests
             AdvanceUnblocked(campaign, 240);
         }
 
-        Assert.Equivalent(plain.Capture(), profiled.Capture(), strict: true);
+        AssertSameState(plain.Capture(), profiled.Capture());
         Assert.Same(profile, profiled.TimeProfile);
         Assert.Null(plain.TimeProfile);
         var calls = profile.Entries.ToDictionary(static entry => entry.Name, static entry => entry.Calls);
-        Assert.Equal(240, calls[CampaignTimeProfile.PreflightPrefix + "world simulation"]);
-        Assert.Equal(240, calls[CampaignTimeProfile.WorldPrefix + "UfoMovementReason"]);
-        Assert.Equal(240, calls[CampaignTimeProfile.WorldPrefix + "EventSchedulingReason"]);
+        Assert.Equal(240, calls[CampaignTimeProfile.PreflightPrefix + "battle"]);
+        Assert.Equal(238, calls[CampaignTimeProfile.FiveSecondEvents]);
         Assert.Equal(240, calls[CampaignTimeProfile.ApplyPrefix + "world craft movement"]);
         Assert.All(profile.Entries, static entry => Assert.True(entry.Elapsed >= TimeSpan.Zero));
 
         profile.Reset();
         Assert.All(profile.Entries, static entry => Assert.Equal((TimeSpan.Zero, 0L), (entry.Elapsed, entry.Calls)));
+    }
+
+    [Fact]
+    public void APromotedTicksCopyHandlersAndAdoptionAreTimedWithItsChecksAndHandlersUnderTheirOwnNames()
+    {
+        // The calls counted below are those of the hour's six ten-minute boundaries and of a UFO's arrival, as the game promotes them.
+        CampaignState.StageEveryTick = false;
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var snapshot = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0)).Capture();
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(5));
+        var control = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(5));
+        var profile = new CampaignTimeProfile();
+        campaign.TimeProfile = profile;
+        AdvanceUnblocked(campaign, 720);
+        Direct(() => AdvanceUnblocked(control, 720));
+
+        AssertSameState(control.Capture(), campaign.Capture());
+        var calls = profile.Entries.ToDictionary(static entry => entry.Name, static entry => entry.Calls);
+        foreach (var step in new[] { "shadow copy", "handlers", "validation", "adoption" })
+            Assert.Equal(7, calls[CampaignTimeProfile.PromotionPrefix + step]);
+        Assert.Equal(4, calls.Keys.Count(static name => name.StartsWith(CampaignTimeProfile.PromotionPrefix, StringComparison.Ordinal)));
+        // Every tick's handlers are recorded once, on the shadow or not. What holds the clock is checked
+        // once for every tick, on the campaign.
+        Assert.Equal(720, calls[CampaignTimeProfile.ApplyPrefix + "world craft movement"]);
+        Assert.Equal(714, calls[CampaignTimeProfile.FiveSecondEvents]);
+        Assert.Equal(720, calls[CampaignTimeProfile.PreflightPrefix + "landing confirmations"]);
     }
 }

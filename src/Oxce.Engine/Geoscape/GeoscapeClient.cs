@@ -1005,7 +1005,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
             action();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
-                                          InvalidOperationException or ArgumentException or OverflowException)
+                                          InvalidOperationException or ArgumentException or OverflowException or FormatException)
         {
             _status = error.Message;
         }

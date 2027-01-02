@@ -36,6 +36,9 @@ internal interface ICampaignBattleOptions
 {
     /// <summary>The running battle plays with <paramref name="options"/> from its next command, but the players' <c>autoCombat</c> switches stay as they are (ADR 0056); its revision moves once. Nothing without a battle.</summary>
     void UseOptions(BattleOptions options);
+
+    /// <summary>Whether the campaign has a battle, in any phase.</summary>
+    bool HasBattle { get; }
 }
 
 /// <summary>
@@ -56,6 +59,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private readonly BattleLink _link = new(campaign);
     private BattleTerrainLoader? _loader;
     private IBattleTerrainFiles? _loaderFiles;
+
+    /// <inheritdoc/>
+    public bool HasBattle => _battle is not null;
 
     /// <inheritdoc/>
     public void UseOptions(BattleOptions options)
@@ -117,7 +123,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             : _battle is { Phase: BattlePhase.InProgress, Side: not BattleFaction.Player } ? BattleFlowReasons.SaveOffTurnUnsupported.Text
             : _battle is { Phase: BattlePhase.Inventory, StartWavesRan: true } ? BattleFlowReasons.SaveAfterStartWavesUnsupported.Text : null);
         // The geoscape is frozen during a battle: time stops in the preflight, every other command here.
-        registry.Preflight(CampaignPreflightOrder.Battle, "battle", (_, _) => _battle is not null ? BattleHostReasons.BattleInProgress.Text : null);
+        registry.Preflight(CampaignPreflightOrder.Battle, "battle", _ => _battle is not null ? BattleHostReasons.BattleInProgress.Text : null);
         registry.CommandGate(command =>
         {
             if (_battle is null) return null;
@@ -129,6 +135,11 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         });
         registry.Capture(snapshot => _battle is null ? snapshot : snapshot with { Battle = _battle.Capture() });
         registry.Restore(Restore);
+        // A battle holds the clock, so no tick runs with one and no shadow that is adopted has one.
+        registry.Adopt("battle", this, static (shadow, campaign) =>
+        {
+            if (shadow._battle is not null || campaign._battle is not null) throw new InvalidOperationException("A tick with a battle cannot be adopted.");
+        });
     }
 
     /// <summary>
@@ -382,7 +393,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         {
             var handle = items.GetRequired(type);
             var left = checked(owner.Items.GetValueOrDefault(handle) + sign * quantity);
-            if (left > 0) owner.Items[handle] = left;
+            if (left > 0 || left < 0 && sign > 0) owner.Items[handle] = left;
             else owner.Items.Remove(handle);
         }
     }

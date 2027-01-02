@@ -16,7 +16,7 @@ public sealed class StrategicWorldResearchStockAlternativesTests
     [InlineData(true, 0)]
     [InlineData(false, 2)]
     [InlineData(true, 2)]
-    public void EquivalentFreeRewardsFeedFuelAndHuntingWithoutChoosingResearch(bool duplicate, int count)
+    public void EquivalentFreeRewardsFeedFuelAndHunting(bool duplicate, int count)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         var content = Content(duplicate, count);
@@ -26,18 +26,6 @@ public sealed class StrategicWorldResearchStockAlternativesTests
             var initial = Snapshot(content, seed);
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
             var before = campaign.Capture();
-            long work = 0;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast));
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
-            Assert.Null(forecast.CompletedResearch);
-            Assert.Null(forecast.ResearchStatuses);
-            Assert.Null(forecast.ActiveResearch);
-            Assert.Equal(2, forecast.Arrivals[before.Bases[0].Id].Count);
-            Assert.Equal(1 + Math.Max(1, count), forecast.Arrivals[before.Bases[0].Id].Sum(item => item.Value));
-            Assert.All(forecast.CounterChanges, change => Assert.Equal(new CustomCounterChange("EQUIV_COUNTER", true), change));
-            Assert.Equal(2, forecast.CounterChanges.Count);
-            long identityWork = 0;
-            Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref identityWork, out _, includeDiscoveries: true));
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             var choice = after.CompletedResearch.Contains("EQUIV_A") ? 0 : 1;
@@ -48,7 +36,7 @@ public sealed class StrategicWorldResearchStockAlternativesTests
             var actual = JsonSerializer.SerializeToUtf8Bytes(new object[]
             {
                 choice, duplicate, count, choice + 1, after.Bases[0].Items.GetValueOrDefault("SUPPLY") + 1,
-                forecast.Arrivals[before.Bases[0].Id].Count, after.NextIds["EQUIV_COUNTER"], after.ResearchScores[^1] - before.ResearchScores[^1],
+                QueuedTransfers(before, after), after.NextIds["EQUIV_COUNTER"], after.ResearchScores[^1] - before.ResearchScores[^1],
             });
             TestFixtures.AssertJsonEqual(expected, actual);
             Assert.Equal("STR_OUT", after.Bases[0].Crafts[0].Logistics!.Status);
@@ -61,7 +49,7 @@ public sealed class StrategicWorldResearchStockAlternativesTests
     }
 
     [Fact]
-    public void DifferentConsequencesRemainAtomicAndProjectionWorkIsBounded()
+    public void RewardsWithDifferentConsequencesPlay()
     {
         foreach (var content in new[]
         {
@@ -70,10 +58,6 @@ public sealed class StrategicWorldResearchStockAlternativesTests
         })
         {
             var campaign = CampaignState.Restore(Snapshot(content, 17), content, new SplitMix64RandomSource(17));
-            var before = campaign.Capture();
-            long work = 0;
-            Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out _));
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
             if (content.RuntimeRules.Research[content.RuntimeRules.Research.GetRequired("EQUIV_B")].Value.IncreaseCounters.Contains("OTHER_COUNTER"))
             {
                 AdvanceUnblocked(campaign, 1);
@@ -85,22 +69,6 @@ public sealed class StrategicWorldResearchStockAlternativesTests
             }
             else AssertTimePromoted(campaign);
         }
-        var supported = Content(false, 2);
-        var limited = CampaignState.Restore(Snapshot(supported, 17), supported, new SplitMix64RandomSource(17));
-        var initial = limited.Capture();
-        long exhausted = 999_999;
-        Assert.False(limited.ResearchPreflight.TryForecastDailyStocks(ref exhausted, out _));
-        Assert.Equivalent(initial, limited.Capture(), strict: true);
-        var identities = Enumerable.Range(0, 4097).Select(index => "LIMIT_REWARD_" + index).ToArray();
-        var labels = string.Join(", ", identities);
-        var extraResearch = string.Join("\n", identities.Select(id => "  - {name: " + id + ", cost: 1}"));
-        var oversized = Content(false, 2, labels: labels, extraResearch: extraResearch);
-        limited = CampaignState.Restore(Snapshot(oversized, 17), oversized, new SplitMix64RandomSource(17));
-        initial = limited.Capture();
-        long branching = 0;
-        Assert.False(limited.ResearchPreflight.TryForecastDailyStocks(ref branching, out _));
-        Assert.InRange(branching, 1, 1_000_000);
-        Assert.Equivalent(initial, limited.Capture(), strict: true);
     }
 
     [Theory]
@@ -108,7 +76,7 @@ public sealed class StrategicWorldResearchStockAlternativesTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public void AutomaticClosureMakesDistinctRewardsAnExactFinalResearchProjection(bool duplicate, bool withSite)
+    public void AutomaticClosureOfDistinctRewardsEndsInTheSameResearch(bool duplicate, bool withSite)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         var content = Content(duplicate, 2, withSite ? StrategicWorldSiteResearchTests.Deployment : "", convergent: true);
@@ -119,10 +87,6 @@ public sealed class StrategicWorldResearchStockAlternativesTests
             if (withSite) initial = initial with { World = initial.World with { MissionSites = StrategicWorldSiteResearchTests.Snapshot(content).World.MissionSites } };
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
             var before = campaign.Capture();
-            long work = 0;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast, includeDiscoveries: true));
-            Assert.Equal(work, forecast.Work);
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             Assert.Empty(after.World.MissionSites);
@@ -134,13 +98,9 @@ public sealed class StrategicWorldResearchStockAlternativesTests
             {
                 choice, duplicate, after.CompletedResearch.Contains("CORE"), after.CompletedResearch.Contains("EQUIV_A"),
                 after.CompletedResearch.Contains("EQUIV_B"), after.Bases[0].Items.GetValueOrDefault("SUPPLY") + 1,
-                forecast.Arrivals[before.Bases[0].Id].Count, after.NextIds["EQUIV_COUNTER"], after.ResearchScores[^1] - before.ResearchScores[^1],
+                QueuedTransfers(before, after), after.NextIds["EQUIV_COUNTER"], after.ResearchScores[^1] - before.ResearchScores[^1],
             });
             TestFixtures.AssertJsonEqual(expected, actual);
-            Assert.Equal(after.CompletedResearch.Order(StringComparer.Ordinal), forecast.CompletedResearch!.Order(StringComparer.Ordinal));
-            Assert.Equivalent(after.ResearchRuleStatus, forecast.ResearchStatuses, strict: true);
-            Assert.Equal(after.Bases[0].Research.Select(project => project.RuleId).Order(StringComparer.Ordinal), forecast.ActiveResearch![after.Bases[0].Id].Order(StringComparer.Ordinal));
-            Assert.Equal(after.ResearchDiary.Count - before.ResearchDiary.Count, forecast.DiaryEntries);
             Assert.True(Assert.Single(after.World.Ufos).Hunting);
             campaign = ReloadRepeatedly(content, campaign, seed, "convergent-research-stock.sav", 3, after);
         }
@@ -148,7 +108,7 @@ public sealed class StrategicWorldResearchStockAlternativesTests
     }
 
     [Fact]
-    public void MatchingCompletedTopicsDoNotHideDifferentResearchStatuses()
+    public void MatchingCompletedTopicsKeepDifferentResearchStatuses()
     {
         var content = Content(false, 2, convergent: true, unequalStatus: true);
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
@@ -157,11 +117,6 @@ public sealed class StrategicWorldResearchStockAlternativesTests
         {
             var campaign = CampaignState.Restore(Snapshot(content, seed), content, new SplitMix64RandomSource(seed));
             var before = campaign.Capture();
-            long stockWork = 0;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref stockWork, out _));
-            long exactWork = 0;
-            Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref exactWork, out _, includeDiscoveries: true));
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             var choice = after.ResearchDiary[1].RuleId == "EQUIV_A" ? 0 : 1;
@@ -177,7 +132,7 @@ public sealed class StrategicWorldResearchStockAlternativesTests
     [Theory]
     [InlineData(3)]
     [InlineData(4096)]
-    public void WeightedDuplicateLabelsShareProofWithoutChangingActualSelection(int repeats)
+    public void WeightedDuplicateLabelsKeepTheNativeSelection(int repeats)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         var labels = string.Join(", ", Enumerable.Repeat("EQUIV_A", repeats).Append("EQUIV_B"));
@@ -187,10 +142,6 @@ public sealed class StrategicWorldResearchStockAlternativesTests
             var predictedChoice = new SplitMix64RandomSource(seed).NextExclusive(repeats + 1) == repeats ? 1 : 0;
             var campaign = CampaignState.Restore(Snapshot(content, seed), content, new SplitMix64RandomSource(seed));
             var before = campaign.Capture();
-            long work = 0;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast));
-            Assert.InRange(work, 1, 100_000);
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             var choice = after.CompletedResearch.Contains("EQUIV_A") ? 0 : 1;
@@ -198,7 +149,7 @@ public sealed class StrategicWorldResearchStockAlternativesTests
             var expected = TestFixtures.Rows(oracle.RootElement, "researchWeightedEquivalentRows").Single(row =>
                 row[0].GetInt32() == repeats && row[1].GetInt32() == choice);
             var actual = JsonSerializer.SerializeToUtf8Bytes(new object[] { repeats, choice, choice + 1,
-                after.Bases[0].Items.GetValueOrDefault("SUPPLY") + 1, forecast.Arrivals[before.Bases[0].Id].Count,
+                after.Bases[0].Items.GetValueOrDefault("SUPPLY") + 1, QueuedTransfers(before, after),
                 after.ResearchScores[^1] - before.ResearchScores[^1] });
             TestFixtures.AssertJsonEqual(expected, actual);
             Assert.True(Assert.Single(after.World.Ufos).Hunting);
@@ -209,7 +160,7 @@ public sealed class StrategicWorldResearchStockAlternativesTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    public void StockCallersIgnoreUnusedRewardScoresAndDiaryMetadata(int mode)
+    public void RewardsWithDifferentScoresAndLookupsMatchNative(int mode)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         using var diary = TestFixtures.ReadVerifiedExpected("strategic-research-diary-execution");
@@ -219,21 +170,13 @@ public sealed class StrategicWorldResearchStockAlternativesTests
         {
             var initial = Snapshot(content, seed);
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
-            long work = 0;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast));
-            Assert.Null(forecast.ScoreChange);
-            Assert.Null(forecast.DiaryEntries);
-            Assert.Null(forecast.CompletedResearch);
-            Assert.Equivalent(initial, campaign.Capture(), strict: true);
-            long exactWork = 0;
-            Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref exactWork, out _, includeDiscoveries: true));
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             var choice = after.CompletedResearch.Contains("EQUIV_A") ? 0 : 1;
             choices.Add(choice);
             var expected = TestFixtures.Rows(oracle.RootElement, "researchScopedRewardRows").Single(row => row[0].GetInt32() == mode && row[1].GetInt32() == choice);
             var actual = JsonSerializer.SerializeToUtf8Bytes(new object[] { mode, choice, after.CompletedResearch.Contains("EQUIV_Z"),
-                after.Bases[0].Items.GetValueOrDefault("SUPPLY") + 1, forecast.Arrivals[initial.Bases[0].Id].Count,
+                after.Bases[0].Items.GetValueOrDefault("SUPPLY") + 1, QueuedTransfers(initial, after),
                 after.NextIds["EQUIV_COUNTER"], after.ResearchScores[^1] - initial.ResearchScores[^1] });
             TestFixtures.AssertJsonEqual(expected, actual);
             var expectedDiary = TestFixtures.Rows(diary.RootElement, "stockScopeRows").Single(row => row[0].GetInt32() == mode && row[1].GetInt32() == choice);
@@ -243,7 +186,7 @@ public sealed class StrategicWorldResearchStockAlternativesTests
         }
         Assert.Equal(2, choices.Count);
         var unsafeInitial = Snapshot(content, 17) with { ResearchScores = [int.MaxValue] };
-        AssertTimeBlocked(CampaignState.Restore(unsafeInitial, content, new SplitMix64RandomSource(17)), "Research and production scores exceed the supported range.");
+        AssertTimeBlocked(CampaignState.Restore(unsafeInitial, content, new SplitMix64RandomSource(17)), OutOfRange("the day's tick"));
         unsafeInitial = Snapshot(content, 17) with { ResearchDiarySequence = ulong.MaxValue };
         AssertTimeBlocked(CampaignState.Restore(unsafeInitial, content, new SplitMix64RandomSource(17)), "Research diary exceeds its supported population or identity range.");
     }
@@ -264,18 +207,13 @@ public sealed class StrategicWorldResearchStockAlternativesTests
             initial = initial with { NextIds = new Dictionary<string, int>(initial.NextIds) { ["UNKNOWN_COUNTER"] = 11 } };
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
             var before = campaign.Capture();
-            long work = 0;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast));
-            Assert.Equal(mode == 1 ? 2 : 1, forecast.CounterChanges.Count);
-            Assert.All(forecast.CounterChanges, change => Assert.Equal(new CustomCounterChange("EQUIV_COUNTER", true), change));
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             var choice = after.CompletedResearch.Contains("EQUIV_A") ? 0 : 1;
             choices.Add(choice);
             var expected = TestFixtures.Rows(oracle.RootElement, "researchEmptyCounterRewardRows").Single(row => row[0].GetInt32() == mode && row[1].GetInt32() == choice);
             var actual = JsonSerializer.SerializeToUtf8Bytes(new object[] { mode, choice, after.Bases[0].Items.GetValueOrDefault("SUPPLY") + 1,
-                forecast.Arrivals[before.Bases[0].Id].Count, after.NextIds["EQUIV_COUNTER"], after.NextIds.ContainsKey(""), after.NextIds["UNKNOWN_COUNTER"], after.ResearchScores[^1] - before.ResearchScores[^1] });
+                QueuedTransfers(before, after), after.NextIds["EQUIV_COUNTER"], after.NextIds.ContainsKey(""), after.NextIds["UNKNOWN_COUNTER"], after.ResearchScores[^1] - before.ResearchScores[^1] });
             TestFixtures.AssertJsonEqual(expected, actual);
             Assert.True(Assert.Single(after.World.Ufos).Hunting);
             campaign = ReloadRepeatedly(content, campaign, seed, "empty-research-counter.sav", 3, after);
@@ -286,7 +224,7 @@ public sealed class StrategicWorldResearchStockAlternativesTests
     [Theory]
     [InlineData(0)]
     [InlineData(10000)]
-    public void EmptyOnlyEffectsUseTheBoundedFastStockProof(int labels)
+    public void EmptyOnlyEffectsChangeNothing(int labels)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         var counters = string.Join(", ", Enumerable.Repeat("''", labels));
@@ -311,19 +249,6 @@ public sealed class StrategicWorldResearchStockAlternativesTests
             };
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
             var before = campaign.Capture();
-            long work = 985_000;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast));
-            Assert.InRange(work, 985_000 + labels, 1_000_000);
-            Assert.Empty(forecast.StockChanges);
-            Assert.Empty(forecast.Arrivals);
-            Assert.Empty(forecast.CounterChanges);
-            Assert.Null(forecast.NextTransferId);
-            Assert.Null(forecast.ScoreChange);
-            Assert.Null(forecast.DiaryEntries);
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
-            long exhausted = 999_999;
-            Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref exhausted, out _));
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             var choice = after.CompletedResearch.Contains("EQUIV_A") ? 0 : 1;

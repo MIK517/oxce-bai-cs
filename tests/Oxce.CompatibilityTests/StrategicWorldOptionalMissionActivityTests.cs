@@ -21,8 +21,8 @@ public sealed class StrategicWorldOptionalMissionActivityTests
         TestFixtures.LoadVerifiedManifest("strategic-site-spawn");
         var content = Content(direct, sign);
         var initial = Snapshot(content, direct, sign, safe: false);
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "UFO alien activity exceeds the supported range.");
+        AssertTimeRefusedByItsDraws(content, initial, "UFO alien activity exceeds the supported range.",
+            static after => !after.CompletedResearch.Contains("BONUS"));
     }
 
     [Theory]
@@ -75,8 +75,8 @@ public sealed class StrategicWorldOptionalMissionActivityTests
                 { AlienBase = new(WorldTargetKind.AlienBase, "OPTIONAL_ACTIVITY_SOURCE", 6, 0.2, 0.1) } : mission)],
             },
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "UFO alien activity exceeds the supported range.");
+        AssertTimeRefusedByItsDraws(content, initial, "UFO alien activity exceeds the supported range.",
+            static after => !after.CompletedResearch.Contains("BONUS"));
     }
 
     private static RuntimeContent Content(bool direct, int sign, string interrupt = "BONUS", bool source = false) =>

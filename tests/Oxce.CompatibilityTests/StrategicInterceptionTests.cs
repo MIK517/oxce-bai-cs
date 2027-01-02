@@ -48,9 +48,10 @@ public sealed class StrategicInterceptionTests
 
     internal static (RuntimeContent Content, CampaignState Campaign, CampaignWorld World) Create(int ufoDamage = 0, ulong seed = 7,
         bool tractor = false, int ufoLandId = 0, string shipRules = "", double longitude = 0.4, double latitude = 0.2, int craftDamage = 0,
-        string extraRules = "", bool singlePilot = false)
+        string extraRules = "", bool singlePilot = false, int accuracy = 25)
     {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], Rules.Replace("    weapons: 2\n", "    weapons: 2\n" + shipRules, StringComparison.Ordinal) + extraRules);
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], Rules.Replace("    weapons: 2\n", "    weapons: 2\n" + shipRules, StringComparison.Ordinal)
+            .Replace("accuracy: 25", $"accuracy: {accuracy}", StringComparison.Ordinal) + extraRules);
         var snapshot = CreateSnapshot(content, "Interception");
         var ufo = new UfoSnapshot(9, "UFO_SCOUT", 4, "TRAJ_PATROL", 0, longitude, latitude, UfoStatus.Flying, WorldAltitudes.High)
         {
@@ -173,7 +174,7 @@ public sealed class StrategicInterceptionTests
     }
 
     // Steps the window in aggressive mode until it ends.
-    private static void FightToTheEnd(CampaignState campaign, CampaignWorld world, int number)
+    internal static void FightToTheEnd(CampaignState campaign, CampaignWorld world, int number)
     {
         campaign.Execute(new SetInterceptionMode(number, InterceptionMode.Aggressive));
         for (var step = 0; step < 5000; step++)
@@ -337,6 +338,53 @@ public sealed class StrategicInterceptionTests
         Assert.Equal((SoldierDogfightExperience.None, 1), (cleared.DailyDogfightExperience, cleared.UfosShotDownTotal));
     }
 
+    private const string PilotBonusRules = """
+
+        armors:
+          - {type: PILOT_SUIT, isPilotArmor: true, stats: {firing: 50, reactions: 20, bravery: 40}, corpseBattle: [CORPSE], corpseGeo: CORPSE, loftempsSet: [0]}
+          - {type: HEAVY_SUIT, stats: {firing: 50, reactions: 20, bravery: 40}, corpseBattle: [CORPSE], corpseGeo: CORPSE, loftempsSet: [0]}
+        soldierBonuses:
+          - {name: WEAKER, stats: {firing: -500, reactions: -500, bravery: -500}}
+          - {name: BETTER, stats: {firing: 10}}
+        commendations:
+          - {type: MEDAL, criteria: {totalKills: [1]}, soldierBonusTypes: [BETTER]}
+        """;
+
+    [Theory]
+    [InlineData("ARMOR", "", false, 0, 0, 2)]
+    // (55 + 50 - 55) * 40%, (55 + 20 - 55) * 60%, and a bravery of 50 + 40.
+    [InlineData("PILOT_SUIT", "", false, 20, 12, 4)]
+    // Any other armor counts for the seat alone.
+    [InlineData("HEAVY_SUIT", "", false, 0, 0, 2)]
+    // No statistic is below 0: -55 * 40% and -55 * 60%.
+    [InlineData("ARMOR", "WEAKER", false, -22, -33, 1)]
+    // A bonus that two things give counts once.
+    [InlineData("ARMOR", "BETTER", true, 4, 0, 2)]
+    [InlineData("ARMOR", "", true, 4, 0, 2)]
+    public void APilotFightsWithHisStatisticsWithSoldierBonuses(string armor, string bonus, bool medal, int accuracy, int dodge, int approach)
+    {
+        var (content, created, _) = Create(shipRules: "    soldiers: 1\n    pilots: 1\n", extraRules: PilotBonusRules, singlePilot: true);
+        var snapshot = created.Capture();
+        var owner = snapshot.Bases[0];
+        var stats = new Dictionary<string, short>(owner.Soldiers[0].Personal!.CurrentStats, StringComparer.Ordinal) { ["firing"] = 55, ["reactions"] = 55, ["bravery"] = 50 };
+        var pilot = owner.Soldiers[0] with
+        {
+            Personal = owner.Soldiers[0].Personal! with
+            {
+                Armor = armor,
+                CurrentStats = stats,
+                TransformationBonuses = bonus.Length == 0 ? new Dictionary<string, int>() : new Dictionary<string, int> { [bonus] = 1 },
+                Commendations = medal ? [new("MEDAL", "NoNoun", 0)] : [],
+            },
+        };
+        var campaign = CampaignState.Restore(snapshot with { Bases = [owner with { Soldiers = [pilot, .. owner.Soldiers.Skip(1)] }, .. snapshot.Bases.Skip(1)] },
+            content, new SplitMix64RandomSource(7));
+        var world = (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!;
+        Start(campaign, world);
+        var dogfight = Assert.Single(world.Interceptions);
+        Assert.Equal((accuracy, dodge, approach), (dogfight.PilotAccuracyBonus, dogfight.PilotDodgeBonus, dogfight.PilotApproachSpeedModifier));
+    }
+
     [Fact]
     public void ATractorBeamForcesALandingThatKeepsItsLandingId()
     {
@@ -493,13 +541,13 @@ public sealed class StrategicInterceptionTests
         try
         {
             CampaignState.StageEveryTick = false;
-            var expected = direct.Execute(new AdvanceCampaignTime(240));
+            var expected = Direct(() => direct.Execute(new AdvanceCampaignTime(240)));
             CampaignState.StageEveryTick = true;
             var actual = campaign.Execute(new AdvanceCampaignTime(240));
             Assert.Equal(expected.Events.Select(static e => e.ToString()), actual.Events.Select(static e => e.ToString()));
         }
         finally { CampaignState.StageEveryTick = previous; }
-        Assert.Equivalent(direct.Capture(), campaign.Capture(), strict: true);
+        AssertSameState(direct.Capture(), campaign.Capture());
         Assert.Equivalent(directWorld.QueryInterceptions(), world.QueryInterceptions(), strict: true);
     }
 
@@ -558,7 +606,7 @@ public sealed class StrategicInterceptionTests
         AssertTimeBlocked(campaign, WorldCommandReasons.InterceptionsOpen);
     }
 
-    // A detection script that returns what it is given: the half-hour tick is marked and promoted, and plays as the unscripted tick.
+    // A detection script that returns what it is given: the half-hour tick is promoted, and plays as the unscripted tick run directly.
     private const string IdentityDetectionScript =
         "\nufos:\n  - type: UFO_SCOUT\n    scripts:\n      detectUfoFromBase: |\n        return detection_type detection_chance;\n";
 
@@ -566,10 +614,10 @@ public sealed class StrategicInterceptionTests
     private const int TicksBeforeTheHalfHour = 358;
 
     [Fact]
-    public void AMarkedTickIsPromotedWhileAMinimizedInterceptionIsOpenAndPlaysAsTheUnmarkedTick()
+    public void AHalfHourIsPromotedWhileAMinimizedInterceptionIsOpenAndPlaysAsTheDirectTick()
     {
-        // Branch audit X-H2: with every dogfight minimized the reference's timer runs (GeoscapeState.cpp:778-786), so a tick the
-        // preflight marks runs on a shadow with copies of the windows and is adopted instead of being refused with its mark.
+        // Branch audit X-H2: with every dogfight minimized the reference's timer runs (GeoscapeState.cpp:778-786), so a promoted
+        // tick runs on a shadow with copies of the windows and is adopted.
         var (_, marked, markedWorld) = Create(extraRules: IdentityDetectionScript);
         var (_, plain, plainWorld) = Create();
         Assert.Empty(marked.Execute(new MinimizeInterception(Start(marked, markedWorld))).Events);
@@ -577,13 +625,13 @@ public sealed class StrategicInterceptionTests
         for (var tick = 0; tick < TicksBeforeTheHalfHour + 20; tick++)
         {
             var promoted = CampaignState.PromotedTicks;
-            var expected = plain.Execute(new AdvanceCampaignTime(1));
+            var expected = Direct(() => plain.Execute(new AdvanceCampaignTime(1)));
             var actual = marked.Execute(new AdvanceCampaignTime(1));
             Assert.Empty(actual.Events.OfType<CampaignActionBlocked>());
             Assert.Equal(expected.Events.Select(static e => e.ToString()), actual.Events.Select(static e => e.ToString()));
             if (tick == TicksBeforeTheHalfHour) Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         }
-        Assert.Equivalent(plain.Capture(), marked.Capture(), strict: true);
+        AssertSameState(plain.Capture(), marked.Capture());
         Assert.Equivalent(plainWorld.QueryInterceptions(), markedWorld.QueryInterceptions(), strict: true);
         // The adopted windows step against the campaign's own world.
         Assert.Empty(marked.Execute(new RestoreInterception(Single(markedWorld).Number)).Events);
@@ -591,7 +639,50 @@ public sealed class StrategicInterceptionTests
         marked.Execute(new AdvanceInterceptions());
         plain.Execute(new AdvanceInterceptions());
         Assert.Equivalent(plainWorld.QueryInterceptions(), markedWorld.QueryInterceptions(), strict: true);
-        Assert.Equivalent(plain.Capture(), marked.Capture(), strict: true);
+        AssertSameState(plain.Capture(), marked.Capture());
+    }
+
+    [Fact]
+    public void ATickIsPromotedWhileAShotDownUfoWithoutADestinationLiesAtItsCrashSite()
+    {
+        // DogfightState's setDestination(0): the live UFO has no destination until a load gives it one. The shadow's validation
+        // refused it, so a campaign whose half-hour ticks are all promoted (Rosigma) stood still from the first crash to a load.
+        var (_, marked, markedWorld) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: IdentityDetectionScript);
+        var (_, plain, plainWorld) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0);
+        FightToTheEnd(marked, markedWorld, Start(marked, markedWorld));
+        FightToTheEnd(plain, plainWorld, Start(plain, plainWorld));
+        var crashed = Assert.Single(marked.Capture().World.Ufos);
+        Assert.Equal((UfoStatus.Crashed, (WorldTargetReference?)null), (crashed.Status, crashed.Destination));
+        // The promoted ticks counted below are the hour's ten-minute boundaries, by the game's level.
+        CampaignState.StageEveryTick = false;
+        var promoted = CampaignState.PromotedTicks;
+
+        AdvanceUnblocked(marked, 720);
+        Direct(() => AdvanceUnblocked(plain, 720));
+
+        Assert.Equal(promoted + 6, CampaignState.PromotedTicks);
+        Assert.Equal(crashed.SecondsRemaining - 3600, Assert.Single(marked.Capture().World.Ufos).SecondsRemaining);
+        AssertSameState(plain.Capture(), marked.Capture());
+    }
+
+    [Fact]
+    public void ANewShadowIsComparedWithTheCampaignAsItIsAndNotAsALoadWouldMakeIt()
+    {
+        // What a load changes is lost on both sides if both are loaded first. A shot down UFO without a destination gets one from a
+        // load, so a copy that only restores the snapshot, without the live state that a save drops, must be found different.
+        var (content, campaign, world) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0);
+        FightToTheEnd(campaign, world, Start(campaign, world));
+        var snapshot = campaign.Capture();
+        Assert.Null(Assert.Single(snapshot.World.Ufos).Destination);
+        CampaignState.ComparedShadows = int.MaxValue;
+        var compared = CampaignState.ShadowComparisons;
+
+        campaign.VerifyNewShadow(campaign.CreateShadow());
+        var restored = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState));
+        var error = Assert.Throws<InvalidOperationException>(() => campaign.VerifyNewShadow(restored));
+
+        Assert.StartsWith("The campaign differs from a new shadow copy", error.Message, StringComparison.Ordinal);
+        Assert.Equal(compared + 2, CampaignState.ShadowComparisons);
     }
 
     [Fact]
@@ -954,10 +1045,10 @@ public sealed class StrategicInterceptionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ARetaliationWhoseOperationBaseTwoAlienBasesShareIsRefusedWhereTheReferenceBindsTheFirst(bool shared)
+    public void ARetaliationIsRefusedOnlyWhereTheAlienBaseThatItDrawsIsNotTheFirstOfItsNumber(bool shared)
     {
-        // AlienMission::load finds a mission's base by marker and id and takes the first match, so two bases of one marker
-        // and id are never told apart (ADR 0045, S16a): the retaliation start reports the identity instead of binding one.
+        // AlienMission::load finds a mission's base by marker and id and takes the first match, so a mission of the second of two bases
+        // of one marker and id would change its base by a save (ADR 0045, S16a). The draw that the step makes decides it.
         var (content, campaign, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: """
 
             alienDeployments:
@@ -988,19 +1079,346 @@ public sealed class StrategicInterceptionTests
                 ],
             },
         };
+        var refused = 0;
+        for (ulong seed = 1; seed <= 16; seed++)
+        {
+            campaign = CampaignState.Restore(snapshot with { RandomState = seed }, content, new SplitMix64RandomSource(seed));
+            var refusal = FightUntilRefused(campaign);
+            var retaliations = campaign.Capture().World.Missions.Where(static mission => mission.RuleId == "MISSION_RETALIATION").ToArray();
+            Assert.Null(campaign.QueryFault());
+            if (refusal is null)
+            {
+                var drawn = Assert.Single(retaliations).AlienBase!;
+                if (shared) Assert.Equal((1, "RETAL_TWIN_A"), (drawn.Id, campaign.Capture().World.AlienBases.First(candidate => candidate.Id == drawn.Id).DeploymentId));
+                continue;
+            }
+            Assert.Equal("Mission operation base identity is ambiguous.", refusal);
+            Assert.Empty(retaliations);
+            refused++;
+        }
+        if (shared) Assert.InRange(refused, 1, 15); else Assert.Equal(0, refused);
+    }
+
+    [Fact]
+    public void ARetaliationWhoseOperationBaseHasNoDeploymentRefusesTheStep()
+    {
+        // The step's live part runs on the campaign itself, so its forecast answers with the sentence that the start would throw.
+        var (_, campaign, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: """
+
+            alienMissions:
+              - type: MISSION_SCOUT
+                retaliationOdds: 100
+              - type: MISSION_RETALIATION
+                operationType: 3
+                operationBaseType: MISSING
+                operationSpawnZone: 0
+            difficultyBasedRetaliationDelay: [0, 0, 0, 0, 0]
+            difficultyCoefficientOverrides:
+              retaliationBaseRegionOdds: [100, 100, 100, 100, 100]
+
+            """);
+        Assert.Equal("Mission operation references an unavailable alien base deployment.", FightUntilRefused(campaign));
+        Assert.Null(campaign.QueryFault());
+    }
+
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(2, false, true)]
+    [InlineData(3, false, true)]
+    [InlineData(3, true, true)]
+    [InlineData(4, false, false)]
+    [InlineData(5, false, true)]
+    [InlineData(5, true, false)]
+    public void ARetaliationWhoseRegionLeadsToAnUndefinedOneRefusesTheStepWhereItsStartReadsTheRegion(int operationType, bool withBase, bool refused)
+    {
+        // AlienMission::setRegion takes the fallback region unchecked; AlienMission::start throws where it reads it, and a load before the
+        // mission's first wave interrupts any other.
+        var (content, campaign, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: $"""
+
+            regions:
+              - type: REGION
+                missionRegion: MISSING
+            alienMissions:
+              - type: MISSION_SCOUT
+                retaliationOdds: 100
+              - type: MISSION_RETALIATION
+                operationType: {operationType}
+                operationBaseType: ALIEN_BASE_DEPLOY
+                operationSpawnZone: 0
+            difficultyBasedRetaliationDelay: [0, 0, 0, 0, 0]
+            difficultyCoefficientOverrides:
+              retaliationBaseRegionOdds: [100, 100, 100, 100, 100]
+
+            """);
+        var snapshot = campaign.Capture();
+        var owner = snapshot.Bases[0];
+        if (withBase) snapshot = snapshot with
+        { World = snapshot.World with { AlienBases = [new AlienBaseSnapshot(1, "ALIEN_BASE_DEPLOY", "RACE_A", owner.Longitude, owner.Latitude) { Discovered = false }] } };
         campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
+        Assert.Equal(refused ? "A retaliation region's mission region is not defined." : null, FightUntilRefused(campaign));
+        Assert.Null(campaign.QueryFault());
+        var retaliations = campaign.Capture().World.Missions.Where(static mission => mission.RuleId == "MISSION_RETALIATION").ToArray();
+        if (refused)
+        {
+            Assert.Empty(retaliations);
+            return;
+        }
+        var retaliation = Assert.Single(retaliations);
+        Assert.Equal((true, content.RuntimeRules.Regions.Rules[0].Id, -1), (retaliation.Interrupted, retaliation.RegionId, retaliation.MissionSiteZoneArea));
+        Assert.Equal(withBase, retaliation.AlienBase is not null);
+        // A promoted tick's copy repairs a mission without its region as a load does, so the campaign goes on with this one.
+        AdvanceUnblocked(campaign, 400);
+    }
+
+    [Theory]
+    [InlineData("site", 5, null)]
+    [InlineData("site", 6, "Mission operation base IDs are exhausted or collide.")]
+    [InlineData("site", 7, null)]
+    [InlineData("base", 6, "Mission operation base IDs are exhausted or collide.")]
+    [InlineData("mission", 6, "A new alien mission id is already held by another mission.")]
+    public void ARetaliationsNewBaseOfTheMissionsCounterIsHeldAgainstTheNumberAfterItsMissions(string held, int id, string? expected)
+    {
+        // AlienMission::start draws the mission's number, 5, and then its new base's, 6, from ALIEN_MISSIONS. The step's forecast
+        // has to find a number that is held, as the live step runs on the campaign itself.
+        var (content, campaign, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: """
+
+            alienDeployments:
+              - {type: RETAL_COUNTER_BASE, alienBase: true, markerName: ALIEN_MISSIONS}
+            alienMissions:
+              - type: MISSION_SCOUT
+                retaliationOdds: 100
+              - type: MISSION_RETALIATION
+                operationType: 2
+                operationBaseType: RETAL_COUNTER_BASE
+                operationSpawnZone: 0
+            difficultyBasedRetaliationDelay: [0, 0, 0, 0, 0]
+            difficultyCoefficientOverrides:
+              retaliationBaseRegionOdds: [100, 100, 100, 100, 100]
+
+            """);
+        var snapshot = campaign.Capture().WithNextId("ALIEN_MISSIONS", 5);
+        var world = snapshot.World;
+        snapshot = snapshot with
+        {
+            World = held switch
+            {
+                "site" => world with { MissionSites = [.. world.MissionSites, new MissionSiteSnapshot(id, "MISSION_SCOUT", "RETAL_COUNTER_BASE", "RACE_A", 1, 0.5, 36000)] },
+                "base" => world with { AlienBases = [.. world.AlienBases, new AlienBaseSnapshot(id, "RETAL_COUNTER_BASE", "RACE_A", 1, 0.5)] },
+                _ => world with { Missions = [.. world.Missions, world.Missions[0] with { Id = id, LiveUfos = 0 }] },
+            },
+        };
+        campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
+        Assert.Equal(expected, FightUntilRefused(campaign));
+        var after = campaign.Capture();
+        var retaliations = after.World.Missions.Where(static mission => mission.RuleId == "MISSION_RETALIATION").ToArray();
+        if (expected is not null)
+        {
+            Assert.Empty(retaliations);
+            return;
+        }
+        Assert.Equal((5, 6), (Assert.Single(retaliations).Id, retaliations[0].AlienBase!.Id));
+        Assert.Equal(7, after.NextIds["ALIEN_MISSIONS"]);
+    }
+
+    [Theory]
+    [InlineData("STR_CRASH_SITE", 5, false, null)]
+    [InlineData("STR_CRASH_SITE", 6, false, "Mission operation base IDs are exhausted or collide.")]
+    [InlineData("STR_ALIEN_BASE", 6, true, null)]
+    [InlineData("STR_ALIEN_BASE", 5, true, "Mission operation base IDs are exhausted or collide.")]
+    public void ARetaliationsNewBaseSeesWhatAnEarlierWindowOfTheStepTookAndMade(string marker, int held, bool both, string? expected)
+    {
+        // Two UFOs fall in one step. The first one's crash takes STR_CRASH_SITE 5 (AlienMission::ufoShotDown, SavedGame::getId), so
+        // the second one's retaliation makes its base with 6. Or both retaliate, in two regions, with a base of the Earth if
+        // necessary: the second mission binds the base that the first one made, and no second number is drawn.
+        var (content, _, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, accuracy: 1000, extraRules: $"""
+
+            alienDeployments:
+              - {"{"}type: RETAL_STEP_BASE, alienBase: true, markerName: {marker}{"}"}
+              - {"{"}type: RETAL_STEP_HOLDER, markerName: {marker}{"}"}
+            alienMissions:
+              - type: MISSION_SCOUT
+                retaliationOdds: 100
+              - type: MISSION_SITE
+                retaliationOdds: {(both ? 100 : 0)}
+              - type: MISSION_RETALIATION
+                operationType: {(both ? 6 : 5)}
+                operationBaseType: RETAL_STEP_BASE
+                operationSpawnZone: 0
+            regions:
+              - type: SECOND_REGION
+                areas: [[100, 120, -10, 10]]
+                missionZones: [[[8, 8, 2, 2]]]
+            difficultyBasedRetaliationDelay: [0, 0, 0, 0, 0]
+            difficultyCoefficientOverrides:
+              retaliationBaseRegionOdds: [0, 0, 0, 0, 0]
+
+            """);
+        var (_, plain, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, accuracy: 1000);
+        var snapshot = plain.Capture().WithNextId(marker, 5);
+        snapshot = snapshot with { Regions = [.. snapshot.Regions, snapshot.Regions[0] with { RuleId = "SECOND_REGION" }] };
+        var (owner, saved) = (snapshot.Bases[0], snapshot.World);
+        var ship = owner.Crafts.Single(static craft => craft.Logistics?.Status == "STR_OUT");
+        var second = ship with
+        {
+            Id = 77,
+            PreservationKey = "",
+            Logistics = ship.Logistics! with { Destination = ship.Logistics!.Destination! with { Id = 4, UniqueId = 10 } },
+        };
+        snapshot = snapshot.WithNextId("SHIP", 78) with
+        {
+            Bases = [owner with { Crafts = [.. owner.Crafts, second] }, .. snapshot.Bases.Skip(1)],
+            World = saved with
+            {
+                Missions = [saved.Missions[0] with { Id = 3, RuleId = "MISSION_SITE", RegionId = "SECOND_REGION" }, saved.Missions[0]],
+                Ufos = [saved.Ufos[0] with { MissionId = 3 }, saved.Ufos[0] with { UniqueId = 10, Id = 4 }],
+                MissionSites = [new MissionSiteSnapshot(held, "MISSION_SCOUT", "RETAL_STEP_HOLDER", "RACE_A", 1, 0.5, 36000)],
+            },
+        };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
         var world = (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!;
-        var number = Start(campaign, world);
-        campaign.Execute(new SetInterceptionMode(number, InterceptionMode.Aggressive));
+        var state = campaign.BaseStates[0];
+        foreach (var (craftId, ufoId) in ((int, int)[])[(ship.Id, 9), (second.Id, 10)])
+        {
+            var number = world.StartInterception(state, state.Crafts.FindIndex(craft => craft.Id == craftId && craft.Logistics?.Status == "STR_OUT"),
+                ufoId, ufoIsAttacking: false);
+            campaign.Execute(new SetInterceptionMode(number, InterceptionMode.Aggressive));
+        }
         string? refusal = null;
-        for (var step = 0; step < 5000 && refusal is null; step++)
+        for (var step = 0; step < 5000 && refusal is null && campaign.Capture().World.Ufos.All(static ufo => ufo.Status == UfoStatus.Flying); step++)
+            refusal = campaign.Execute(new AdvanceInterceptions()).Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Reason;
+        Assert.Equal(expected, refusal);
+        var after = campaign.Capture().World;
+        if (expected is not null)
+        {
+            Assert.All(after.Ufos, static ufo => Assert.Equal(UfoStatus.Flying, ufo.Status));
+            Assert.Empty(after.AlienBases);
+            return;
+        }
+        Assert.All(after.Ufos, static ufo => Assert.Equal(UfoStatus.Crashed, ufo.Status));
+        var born = Assert.Single(after.AlienBases);
+        Assert.Equal(both ? 5 : 6, born.Id);
+        var retaliations = after.Missions.Where(static mission => mission.RuleId == "MISSION_RETALIATION").ToArray();
+        Assert.Equal(both ? 2 : 1, retaliations.Length);
+        Assert.All(retaliations, mission => Assert.Equal(born.Id, mission.AlienBase!.Id));
+    }
+
+    /// <summary>Fights the one interception until it ends, null, or a step is refused, its reason.</summary>
+    private static string? FightUntilRefused(CampaignState campaign)
+    {
+        var number = Start(campaign, (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!);
+        campaign.Execute(new SetInterceptionMode(number, InterceptionMode.Aggressive));
+        for (var step = 0; step < 5000; step++)
         {
             var result = campaign.Execute(new AdvanceInterceptions());
-            refusal = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Reason;
+            if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked) return blocked.Reason;
             if (result.Events.OfType<InterceptionEnded>().Any()) break;
         }
-        var retaliations = campaign.Capture().World.Missions.Count(static mission => mission.RuleId == "MISSION_RETALIATION");
-        Assert.Equal(shared ? "Mission operation base identity is ambiguous." : null, refusal);
-        Assert.Equal(shared ? 0 : 1, retaliations);
+        return null;
+    }
+
+    private static CampaignSnapshot WithMission(CampaignSnapshot snapshot, Func<AlienMissionSnapshot, AlienMissionSnapshot> change) =>
+        snapshot with { World = snapshot.World with { Missions = [change(snapshot.World.Missions[0])] } };
+
+    [Theory]
+    [InlineData("pilot", "Pilot interception totals exceed the supported range.")]
+    [InlineData("countdown", "Alien mission spawn countdown exceeds the supported range.")]
+    [InlineData("waves", "A retaliation mission without waves cannot start.")]
+    [InlineData("timer", "A retaliation spawn timer exceeds the supported range.")]
+    [InlineData("month", "A race's retaliation mission weights have no entry for the current month.")]
+    [InlineData("number", "Marker identity range is exhausted.")]
+    [InlineData("wave", "An intercepted UFO's wave is not defined.")]
+    public void WhatAStepCannotPlayIsRefusedByItsForecastBeforeAnyChange(string kind, string reason)
+    {
+        // The step runs on the campaign itself, so an outcome that its forecast misses stops the campaign.
+        const string Retaliates = """
+
+            difficultyBasedRetaliationDelay: [0, 0, 0, 0, 0]
+            difficultyCoefficientOverrides:
+              retaliationBaseRegionOdds: [100, 100, 100, 100, 100]
+            alienMissions:
+              - type: MISSION_SCOUT
+                retaliationOdds: 100
+
+            """;
+        static string Weighted(int month) => $"alienRaces: [{{id: RACE_A, retaliationMissionWeights: {{{month}: {{RETAL_ODD: 1}}}}}}]\n";
+        var (content, created, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, singlePilot: kind == "pilot",
+            shipRules: kind == "pilot" ? "    soldiers: 1\n    pilots: 1\n" : "", extraRules: kind switch
+            {
+                "waves" => Retaliates + "  - {type: RETAL_ODD, objective: 4, raceWeights: {0: {RACE_A: 1}}}\n" + Weighted(0),
+                "timer" => Retaliates + "  - {type: RETAL_ODD, objective: 4, raceWeights: {0: {RACE_A: 1}}, waves: [{ufo: UFO_SCOUT, count: 1, trajectory: TRAJ_PATROL, timer: 4294967296}]}\n" + Weighted(0),
+                "month" => Retaliates + "  - {type: RETAL_ODD, objective: 4}\n" + Weighted(5),
+                "number" => Retaliates,
+                _ => "",
+            });
+        var snapshot = created.Capture();
+        snapshot = kind switch
+        {
+            "pilot" => snapshot with
+            {
+                Bases = [snapshot.Bases[0] with { Soldiers = [.. snapshot.Bases[0].Soldiers.Select(static soldier => soldier with { Personal = soldier.Personal! with { UfosShotDownTotal = int.MaxValue } })] },
+                    .. snapshot.Bases.Skip(1)],
+            },
+            "countdown" => WithMission(snapshot, static mission => mission with { SpawnCountdown = int.MaxValue / 30 * 30 }),
+            "number" => snapshot.WithNextId("ALIEN_MISSIONS", int.MaxValue),
+            "wave" => snapshot with { World = snapshot.World with { Ufos = [snapshot.World.Ufos[0] with { MissionWaveNumber = 9 }] } },
+            _ => snapshot,
+        };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
+        Assert.Equal(reason, FightUntilRefused(campaign));
+        Assert.Null(campaign.QueryFault());
+        // The same step is refused again, and nothing of the fight is lost.
+        var before = campaign.Capture();
+        Assert.Equal(reason, Assert.Single(campaign.Execute(new AdvanceInterceptions()).Events.OfType<CampaignActionBlocked>()).Reason);
+        AssertSameState(before, campaign.Capture());
+        Assert.Equal(UfoStatus.Flying, Assert.Single(campaign.Capture().World.Ufos).Status);
+    }
+
+    [Fact]
+    public void ARetaliationsNewBaseInAnAreaPastAPoleIsRefusedOrBegins()
+    {
+        var (content, created, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: """
+
+            regions:
+              - type: REGION
+                missionRegion: POLAR
+              - type: POLAR
+                areas: [[90, 180, -20, 20]]
+                missionZones:
+                  - [[8, 8, 2, 400]]
+            alienMissions:
+              - type: MISSION_SCOUT
+                retaliationOdds: 100
+              - type: MISSION_RETALIATION
+                operationType: 2
+                operationBaseType: ALIEN_BASE_DEPLOY
+                operationSpawnZone: 0
+            difficultyBasedRetaliationDelay: [0, 0, 0, 0, 0]
+            difficultyCoefficientOverrides:
+              retaliationBaseRegionOdds: [100, 100, 100, 100, 100]
+
+            """);
+        var refused = 0;
+        for (ulong seed = 1; seed <= 16; seed++)
+        {
+            var campaign = CampaignState.Restore(created.Capture() with { RandomState = seed }, content, new SplitMix64RandomSource(seed));
+            if (FightUntilRefused(campaign) is not null) refused++;
+            Assert.Null(campaign.QueryFault());
+        }
+        Assert.NotEqual(0, refused);
+    }
+
+    [Fact]
+    public void AMinimizedWindowWhoseUfoIsGoneIsNotRestored()
+    {
+        // A state that only a test builds, as a window closes with its UFO: the command refuses it instead of failing.
+        var (_, campaign, world) = Create();
+        var number = Start(campaign, world);
+        campaign.Execute(new MinimizeInterception(number));
+        var crafts = campaign.BaseStates[0].Crafts;
+        var index = crafts.FindIndex(static craft => craft.Logistics.Status == "STR_OUT");
+        crafts[index] = crafts[index] with { Logistics = crafts[index].Logistics with { Destination = null } };
+        ((List<UfoSnapshot>)typeof(CampaignWorld).GetField("_ufos", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(world)!).Clear();
+        Assert.Equal(WorldCommandReasons.NoInterception, Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new RestoreInterception(number)).Events)).Reason);
+        Assert.Null(campaign.QueryFault());
     }
 }

@@ -129,11 +129,9 @@ public sealed partial class CampaignState
                     for (var index = 0; index < owner.Soldiers.Count; index++)
                         if (owner.Soldiers[index].Personal is { } personal && personal.CraftType == type && personal.CraftId == craft.Id)
                             owner.Soldiers[index] = owner.Soldiers[index] with { Personal = personal with { CraftType = "", CraftId = 0 } };
-                    foreach (var (item, quantity) in craft.Logistics.Items)
-                    {
-                        var handle = rules.Items.GetRequired(item);
-                        owner.Items[handle] = checked(owner.Items.GetValueOrDefault(handle) + quantity);
-                    }
+                    // A total past the range saturates, as the debriefing's recoveries do (ADR 0044): neither a finished battle nor the
+                    // open window of a base's defenses, which can neither be saved nor left, has another way on.
+                    foreach (var (item, quantity) in craft.Logistics.Items) AddToStores(owner, rules.Items.GetRequired(item), quantity);
                     owner.Crafts.Remove(craft);
                     craftDestroyed(craft);
                 }
@@ -141,16 +139,25 @@ public sealed partial class CampaignState
             else
             {
                 // No crafts in the hangar: productions, then incoming crafts, beyond the remaining hangars go.
+                var lost = new HashSet<(string Type, int Id)>();
                 var remove = -(AvailableHangars(owner, rule.HangarType) - UsedHangars(owner, rule.HangarType) - rule.Crafts);
                 remove = DeleteIf(owner.Productions, remove, production =>
                 {
                     if (ProducedCraft(rules.Manufacture[production.Rule].Value) is not { } craft ||
                         rules.Crafts[craft].Value.HangarType != rule.HangarType) return false;
-                    owner.Engineers += production.Assigned;
+                    owner.Engineers = FreedStaff(owner.Engineers, production.Assigned);
                     return true;
                 });
-                DeleteIf(owner.Transfers, remove, transfer => !transfer.Delivered && transfer.Kind == CampaignTransferKind.Craft &&
-                    transfer.Craft is { } incoming && rules.Crafts.GetRequiredValue(incoming.RuleId).HangarType == rule.HangarType);
+                DeleteIf(owner.Transfers, remove, transfer =>
+                {
+                    if (transfer.Delivered || transfer.Craft is not { } incoming || rules.Crafts.GetRequiredValue(incoming.RuleId).HangarType != rule.HangarType) return false;
+                    lost.Add((incoming.RuleId, incoming.Id));
+                    return true;
+                });
+                // Their crew arrives without them.
+                for (var index = 0; index < owner.Transfers.Count && lost.Count != 0; index++)
+                    if (owner.Transfers[index] is { Delivered: false, Soldier: { Personal: { } personal } soldier } transfer && lost.Contains((personal.CraftType, personal.CraftId)))
+                        owner.Transfers[index] = transfer with { Soldier = soldier with { Personal = personal with { CraftType = "", CraftId = 0 } } };
             }
         }
         if (rule.PsiLaboratories > 0)
@@ -166,8 +173,7 @@ public sealed partial class CampaignState
         }
         if (rule.TrainingRooms > 0)
         {
-            var available = owner.Facilities.Where(f => f.BuildTime == 0).Sum(f => FacilityRule(f).TrainingRooms);
-            var toRemove = rule.TrainingRooms - (available - owner.Soldiers.Count(s => s.Personal?.Training == true));
+            var toRemove = rule.TrainingRooms - (AvailableTraining(owner) - owner.Soldiers.Count(s => s.Personal?.Training == true));
             for (var index = 0; index < owner.Soldiers.Count && toRemove > 0; index++)
                 if (owner.Soldiers[index].Personal is { Training: true } personal)
                 {
@@ -178,38 +184,36 @@ public sealed partial class CampaignState
         if (rule.Laboratories != 0)
         {
             // Laboratories: scientists leave projects until the space fits; research is not cancelled.
-            var available = owner.Facilities.Where(f => f.BuildTime == 0).Sum(f => FacilityRule(f).Laboratories);
-            var toRemove = rule.Laboratories - (available - owner.Research.Sum(project => project.Assigned));
+            var toRemove = rule.Laboratories - (AvailableLaboratories(owner, rules) - UsedLaboratories(owner));
             for (var index = 0; index < owner.Research.Count && toRemove > 0; index++)
             {
                 var project = owner.Research[index];
                 if (project.Assigned >= toRemove)
                 {
-                    owner.Research[index] = project with { Assigned = project.Assigned - toRemove };
-                    owner.Scientists += toRemove;
+                    owner.Research[index] = project with { Assigned = project.Assigned - (int)toRemove };
+                    owner.Scientists = FreedStaff(owner.Scientists, toRemove);
                     break;
                 }
                 toRemove -= project.Assigned;
-                owner.Scientists += project.Assigned;
+                owner.Scientists = FreedStaff(owner.Scientists, project.Assigned);
                 owner.Research[index] = project with { Assigned = 0 };
             }
         }
         if (rule.Workshops != 0)
         {
             // Workshops: engineers leave productions, and a production left without them is cancelled.
-            var available = owner.Facilities.Where(f => f.BuildTime == 0).Sum(f => FacilityRule(f).Workshops);
-            var toRemove = rule.Workshops - (available - UsedWorkshopSpace(owner));
+            var toRemove = rule.Workshops - (AvailableWorkshops(owner) - UsedWorkshopSpace(owner));
             for (var index = 0; index < owner.Productions.Count && toRemove > 0;)
             {
                 var production = owner.Productions[index];
                 if (production.Assigned > toRemove)
                 {
-                    owner.Productions[index] = production with { Assigned = production.Assigned - toRemove };
-                    owner.Engineers += toRemove;
+                    owner.Productions[index] = production with { Assigned = production.Assigned - (int)toRemove };
+                    owner.Engineers = FreedStaff(owner.Engineers, toRemove);
                     toRemove = 0;
                     break;
                 }
-                owner.Engineers += production.Assigned;
+                owner.Engineers = FreedStaff(owner.Engineers, production.Assigned);
                 toRemove -= production.Assigned;
                 owner.Productions.RemoveAt(index);
             }
@@ -224,11 +228,8 @@ public sealed partial class CampaignState
         owner.Facilities.Remove(facility);
     }
 
-    // Base::storesOverfull: compared in hundredths of a store unit, the used space truncated.
     internal bool StoresOverfull(BaseState owner, double offset) =>
-        (long)((UsedStores(owner) + offset) * 100) > AvailableStores(owner) * 100L;
-
-    private int AvailablePsiLabs(BaseState owner) => owner.Facilities.Where(f => f.BuildTime == 0).Sum(f => FacilityRule(f).PsiLaboratories);
+        StrategicLogisticsMath.StoresOverfull(AvailableStores(owner), UsedStores(owner), offset);
 
     // Base::getUsedPsiLabs counts soldiers coming home in psi training too.
     private static int UsedPsiLabs(BaseState owner) => owner.Soldiers.Count(s => s.Personal?.PsiTraining == true) +
@@ -236,7 +237,7 @@ public sealed partial class CampaignState
 
     // Collections::deleteIf: removes up to count matching entries, stops testing once none are left to
     // remove, and returns how many could not be removed.
-    private static int DeleteIf<T>(List<T> values, int count, Func<T, bool> remove)
+    private static long DeleteIf<T>(List<T> values, long count, Func<T, bool> remove)
     {
         if (count <= 0) return 0;
         for (var index = 0; index < values.Count && count > 0;)
@@ -280,7 +281,7 @@ public sealed partial class CampaignState
             if (x < 0 || x >= BaseGridSize || y < 0 || y >= BaseGridSize || grid[x, y] is not { } cell || cells[cell].Connected) continue;
             cells[cell] = (cells[cell].Facility, true);
             var facility = cells[cell].Facility;
-            var open = facility.BuildTime == 0 || facility.HadPreviousFacility;
+            var open = facility.IsBuiltOrUpgrading;
             if (open || Queued(x - 1, y)) stack.Push((x - 1, y));
             if (open || Queued(x + 1, y)) stack.Push((x + 1, y));
             if (open || Queued(x, y - 1)) stack.Push((x, y - 1));
@@ -302,4 +303,7 @@ public sealed partial class CampaignState
         }
         return result;
     }
+
+    /// <summary>The free staff with those that a lost facility sends back, up to the range: nothing else holds the two together within it.</summary>
+    private static int FreedStaff(int free, long freed) => (int)Math.Min(int.MaxValue, free + freed);
 }

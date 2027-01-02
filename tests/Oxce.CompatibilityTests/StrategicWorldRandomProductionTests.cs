@@ -24,11 +24,11 @@ public sealed partial class StrategicWorldHuntingTests
         Reload(content, campaign, 81, "variant-transfer-range.sav");
         initial = initial with { NextIds = new Dictionary<string, int>(initial.NextIds) { ["oxcePortTransfer"] = int.MaxValue - 2 } };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Production arrivals exhaust the transfer identity range.");
+            "Transfer identity range is exhausted.");
     }
 
     [Fact]
-    public void DelayedVariantArrivalUpperBoundsIncludePendingStock()
+    public void ADelayedVariantIsSentBesideAStockAtTheRangesEnd()
     {
         var content = Load(VariantProductionRules(0, 2));
         var initial = VariantProductionSnapshot(content, false);
@@ -36,8 +36,9 @@ public sealed partial class StrategicWorldHuntingTests
         {
             Bases = [initial.Bases[0] with { Transfers = [new(17, 4, CampaignTransferKind.Item, "INERT_A", int.MaxValue)] }],
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Production arrivals exceed the supported quantity range.");
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        AdvanceUnblocked(campaign, 1);
+        Assert.True(campaign.Capture().Bases[0].Transfers.Count > 1);
     }
 
     [Theory]
@@ -60,7 +61,7 @@ public sealed partial class StrategicWorldHuntingTests
             Bases = [initial.Bases[0] with { Items = new Dictionary<string, int> { ["SUPPLY"] = 1, ["INERT_A"] = int.MaxValue } }],
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "variant-guard.sav");
-        if (effect == "overflow") AssertTimeBlocked(campaign, "Production outputs exceed the supported stock range.");
+        if (effect == "overflow") AssertTimeBlocked(campaign, OutOfRange("the hour's tick"));
         else AssertTimePromoted(campaign);
     }
 

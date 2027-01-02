@@ -69,7 +69,7 @@ public sealed class StrategicWorldSiteResearchTests
             World = snapshot.World with { MissionSites = [first, first with { Id = 2 }] },
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        AssertTimeBlocked(campaign, "Mission research diary exceeds its supported population or identity range.");
+        AssertTimeBlocked(campaign, "Research diary exceeds its supported population or identity range.");
     }
 
     [Theory]
@@ -149,5 +149,22 @@ public sealed class StrategicWorldSiteResearchTests
                 MissionSites = [new(1, "MISSION_SITE", "DEPLOY_DIARY", "RACE_A", 0.2, 0.1, 0) { Detected = true }],
             },
         };
+    }
+
+    [Fact]
+    public void ASitesGrantAsksOnlyWhatItsDrawGives()
+    {
+        // GeoscapeState::processMissionSite grants the topic and one bonus. A debriefing proves every outcome before it changes anything, up
+        // to 256 of them; a tick runs on its shadow, and such a limit, which no draw changes, would stop the clock for good.
+        var topics = Enumerable.Range(0, 300).Select(static index => $"BONUS_{index}").ToArray();
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], "research:\n  - {name: UNLOCK, cost: 1}\n" +
+            $"  - {{name: CORE, cost: 1, getOneFree: [{string.Join(", ", topics)}]}}\n" + string.Concat(topics.Select(static topic => $"  - {{name: {topic}, cost: 1}}\n")) + Deployment);
+        var campaign = CampaignState.Restore(Snapshot(content), content, new SplitMix64RandomSource(17));
+        Assert.Equal("Mission research exceeds the supported outcome limit.", campaign.MissionResearch.GrantReason("CORE"));
+        AdvanceUnblocked(campaign, 1);
+        var after = campaign.Capture();
+        Assert.Empty(after.World.MissionSites);
+        Assert.Contains("CORE", after.CompletedResearch);
+        Assert.Single(after.CompletedResearch, topic => topics.Contains(topic));
     }
 }

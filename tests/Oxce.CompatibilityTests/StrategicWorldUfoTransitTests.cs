@@ -368,8 +368,8 @@ public sealed class StrategicWorldUfoTransitTests
         Assert.False(stopped.Detected);
         Assert.Equal(-1, stopped.Shield);
         Assert.Equal(1, Assert.Single(afterArrival.World.Missions).LiveUfos);
-        Assert.Equal(craftBefore, Assert.Single(afterArrival.Bases[0].Crafts,
-            craft => craft.RuleId == "SHIP").Logistics);
+        Assert.Equivalent(craftBefore, Assert.Single(afterArrival.Bases[0].Crafts,
+            craft => craft.RuleId == "SHIP").Logistics, strict: true);
         Assert.Single(afterArrival.World.Waypoints);
 
         var reloaded = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(afterArrival),
@@ -470,18 +470,17 @@ public sealed class StrategicWorldUfoTransitTests
     [Theory]
     [InlineData("hunter", "UFO hunting or escort state requires a valid original waypoint.")]
     [InlineData("shield", "UFO shield arithmetic exceeds the supported range.")]
-    [InlineData("speed", "UFO speed is invalid.")]
-    public void UnsupportedUfoStateReportsItsPreflightReason(string condition, string reason)
+    public void UnsupportedUfoStateRefusesTheTickWithItsReason(string condition, string reason)
     {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"],
+            "ufos: [{type: UFO_HUNTER, shieldCapacity: 2147483647, shieldRechargeInGeoscape: 1000}]\n");
         var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0));
         var snapshot = campaign.Capture();
         var ufo = Assert.Single(snapshot.World.Ufos);
         ufo = condition switch
         {
             "hunter" => ufo with { HunterKiller = true, Hunting = true, OriginalWaypoint = null },
-            "shield" => ufo with { Shield = -2 },
-            "speed" => ufo with { Speed = -1 },
+            "shield" => ufo with { Shield = int.MaxValue - 5 },
             _ => throw new ArgumentOutOfRangeException(nameof(condition)),
         };
         var restored = CampaignState.Restore(snapshot with
@@ -564,7 +563,7 @@ public sealed class StrategicWorldUfoTransitTests
     }
 
     [Fact]
-    public void InvalidRegionalWaypointIsRejectedBeforeTimeOrRandomStateChanges()
+    public void InvalidRegionalWaypointIsRefusedBeforeTimeOrRandomStateChanges()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world-invalid-area.rul");
         var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0),
@@ -584,12 +583,17 @@ public sealed class StrategicWorldUfoTransitTests
                 }],
             },
         }, content, new SplitMix64RandomSource(72));
-        var before = arriving.Capture();
 
-        var error = Assert.Throws<InvalidDataException>(() => arriving.Execute(new AdvanceCampaignTime(1)));
-
-        Assert.Equal("A mission area can generate an invalid UFO waypoint.", error.Message);
-        Assert.Equivalent(before, arriving.Capture(), strict: true);
+        // The arrival promotes the tick, and on a shadow invalid data of a rule refuses it.
+        AssertTimeRefused(arriving, "A mission area can generate an invalid UFO waypoint.");
+        // An area that is off the globe in part refuses only the place that is drawn there.
+        content = StrategicReadinessTestContent.Load(["strategic-world-invalid-area.rul"], """
+            regions:
+              - type: REGION
+                missionZones: [[[2, 28, -18, 18, 10]], [[8, 8, 2, 500, 10]]]
+            """, extraRulesAfterOverlays: true);
+        AssertTimeRefusedByItsDraws(content, arriving.Capture(), "A mission area can generate an invalid UFO waypoint.",
+            static after => after.World.Ufos[0].TrajectoryPoint == 1);
     }
 
     [Fact]
@@ -619,11 +623,11 @@ public sealed class StrategicWorldUfoTransitTests
                 Ufos = [ufo with { Status = UfoStatus.Destroyed }],
             },
         }, content, new SplitMix64RandomSource(48));
-        AssertTimeBlocked(malformed, "Destroyed UFO count exceeds its mission's live count.");
+        AssertTimeBlocked(malformed, "A destroyed UFO has no live mission count to release.");
     }
 
     [Fact]
-    public void TerminalArrivalRechecksRestoredMissionLiveCountBeforeCleanup()
+    public void ADestroyedArrivalNeedsItsMissionsLiveCountAtTheCleanupOfTheNextTick()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0));
@@ -642,6 +646,6 @@ public sealed class StrategicWorldUfoTransitTests
 
         AdvanceOne(restored);
         Assert.Equal(UfoStatus.Destroyed, Assert.Single(restored.Capture().World.Ufos).Status);
-        AssertTimeBlocked(restored, "Destroyed UFO count exceeds its mission's live count.");
+        AssertTimeBlocked(restored, "A destroyed UFO has no live mission count to release.");
     }
 }

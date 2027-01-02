@@ -332,6 +332,8 @@ public sealed class StrategicWorldPersistenceTests
         var placed = PlacedCampaign(content, CampaignDifficulty.Veteran);
         var world = SampleWorld();
         var craft = placed.Bases[0].Crafts[0];
+        // The full speed, which a load gives (Craft::load).
+        var maximum = content.RuntimeRules.Crafts[content.RuntimeRules.Crafts.GetRequired(craft.RuleId)].Value.SpeedMaximum;
         var flying = craft with
         {
             Logistics = craft.Logistics! with
@@ -343,7 +345,7 @@ public sealed class StrategicWorldPersistenceTests
                 InterceptionOrder = 2,
                 AutoPatrolLongitude = 0.3,
                 AutoPatrolLatitude = -0.1,
-                Speed = 760,
+                Speed = maximum,
                 SpeedLongitude = 0.0004,
                 SpeedLatitude = -0.0002,
                 SpeedRadian = 0.0005,
@@ -364,7 +366,7 @@ public sealed class StrategicWorldPersistenceTests
         Assert.True(state.MissionComplete);
         Assert.Equal(2, state.InterceptionOrder);
         Assert.Equal(0.3, state.AutoPatrolLongitude);
-        Assert.Equal(760, state.Speed);
+        Assert.Equal(maximum, state.Speed);
         Assert.Equal(0.0005, state.SpeedRadian);
 
         // Craft::load leaves a craft whose destination is gone without one instead of failing.

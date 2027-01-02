@@ -95,7 +95,7 @@ public sealed class StrategicWorldAlienBaseArrivalTests
                 Assert.False(Assert.Single(after.World.AlienBases).Discovered);
                 Assert.Equal(WorldTargetKind.AlienBase, after.Bases[0].Crafts[0].Logistics!.Destination!.Kind);
                 campaign = Reload(content, campaign, 81, "undiscovered-base-after-sight.sav");
-                Assert.Equivalent(after, campaign.Capture(), strict: true);
+                Assert.Equivalent(AsLoaded(content, after), campaign.Capture(), strict: true);
             }
         }
     }
@@ -143,7 +143,7 @@ public sealed class StrategicWorldAlienBaseArrivalTests
         Assert.False(Assert.Single(after.World.AlienBases).Discovered);
         Assert.Equal(WorldTargetKind.AlienBase, after.Bases[0].Crafts[0].Logistics!.Destination!.Kind);
         campaign = Reload(content, campaign, 81, "removed-patrol-before-discovery.sav");
-        Assert.Equivalent(after, campaign.Capture(), strict: true);
+        Assert.Equivalent(AsLoaded(content, after), campaign.Capture(), strict: true);
     }
 
     internal static RuntimeContent Content(bool allow, string extra = "", int sightRange = 0, string extraCrafts = "") => StrategicReadinessTestContent.Load(

@@ -85,6 +85,7 @@ public sealed class PersonnelTacticalRuleCatalog
         ValidateSkills();
         ValidateSoldiers();
         ValidateUnits();
+        ValidateVehicles();
         ValidateTransformations();
         ValidateCommendations();
         return new PersonnelTacticalValidation(
@@ -168,6 +169,28 @@ public sealed class PersonnelTacticalRuleCatalog
                 if (recovery.Length != 0 && recovery is not "\0" and not "STR_NONE" and not "STR_ENGINEER" and not "STR_SCIENTIST" &&
                     !Soldiers.TryGet(recovery, out _) && !items.Items.TryGet(recovery, out _))
                     Missing(rule, "civilianRecoveryType", recovery);
+            }
+        }
+
+        // RuleItem::afterLoad: a fixed weapon with a unit of its name is a vehicle.
+        void ValidateVehicles()
+        {
+            foreach (var unit in Units.Rules)
+            {
+                if (!items.Items.TryGet(unit.Id, out var weapon) || !weapon!.Value.Values.Boolean("fixedWeapon")) continue;
+                var slot = weapon.Value.Values.GetInteger("vehicleFixedAmmoSlot");
+                if (slot is not (0 or -1))
+                {
+                    Invalid(weapon, "vehicleFixedAmmoSlot", null, "Vehicle primary weapon fixed ammo slot can be only 0 or -1.");
+                    continue;
+                }
+                if (slot == -1) continue;
+                var ammunition = weapon.Value.CompatibleAmmo[slot];
+                if (ammunition.Count > 1) Invalid(weapon, "compatibleAmmo", null, "Vehicle weapons support only one ammo type.");
+                else if (ammunition.Count == 1 && items.Items.TryGet(ammunition[0], out var clip) &&
+                    clip!.Value.Values.GetInteger("clipSize") is > 0 and var rounds && weapon.Value.Values.GetInteger("clipSize") is > 0 and var size &&
+                    size % rounds != 0)
+                    Invalid(weapon, "clipSize", clip.Id, $"Vehicle weapon clip size is not a multiple of '{clip.Id}' clip size.");
             }
         }
 
@@ -283,6 +306,7 @@ public sealed class PersonnelTacticalRuleCatalog
 
     private static string SectionName<T>() where T : notnull => typeof(T) switch
     {
+        var type when type == typeof(ItemRule) => "items",
         var type when type == typeof(InventoryRule) => "invs",
         var type when type == typeof(ArmorRule) => "armors",
         var type when type == typeof(SkillRule) => "skills",

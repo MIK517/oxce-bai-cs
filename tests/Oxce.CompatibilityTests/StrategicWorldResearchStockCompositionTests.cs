@@ -30,14 +30,6 @@ public sealed class StrategicWorldResearchStockCompositionTests
             var initial = Snapshot(content, seed, count, reverse, incoming);
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
             var before = campaign.Capture();
-            long work = 0;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var stocks));
-            Assert.Null(stocks.ScoreChange);
-            Assert.Null(stocks.DiaryEntries);
-            long exactWork = 0;
-            var exact = campaign.ResearchPreflight.TryForecastDailyStocks(ref exactWork, out var research, includeDiscoveries: true);
-            Assert.Equal(count == 3, exact);
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             var selected = after.ResearchDiary.Where(entry => entry.RuleId.StartsWith("EQUIV_", StringComparison.Ordinal))
@@ -51,23 +43,14 @@ public sealed class StrategicWorldResearchStockCompositionTests
                 row[0].GetInt32() == count && row[1].GetBoolean() == incoming && row[2].GetInt32() == selected[0] && row[3].GetInt32() == second);
             var mask = selected.Sum(index => 1 << index);
             var quantities = after.Bases.Select(owner => owner.Items.GetValueOrDefault("SUPPLY") + (owner.Crafts.Count == 0 ? 0 : 1)).ToArray();
-            var arrivals = stocks.Arrivals.Values.Sum(items => items.Count) + (incoming ? count : 0);
+            var arrivals = QueuedTransfers(before, after) + (incoming ? count : 0);
             var actual = JsonSerializer.SerializeToUtf8Bytes(new object[] { count, incoming, selected[0], second, mask,
                 quantities, arrivals, after.NextIds["EQUIV_COUNTER"], after.ResearchScores[^1] - before.ResearchScores[^1] });
             TestFixtures.AssertJsonEqual(expected, actual);
             Assert.Equal(before.Bases.Select(owner => owner.Id), after.Bases.Select(owner => owner.Id));
             Assert.All(after.Bases, owner => { Assert.Empty(owner.Research); Assert.Empty(owner.Transfers); });
-            Assert.Equal(stocks.NextTransferId, after.NextIds["oxcePortTransfer"]);
             Assert.Equal("STR_OUT", Assert.Single(after.Bases.SelectMany(owner => owner.Crafts)).Logistics!.Status);
             Assert.True(Assert.Single(after.World.Ufos).Hunting);
-            if (exact)
-            {
-                Assert.Equal(after.CompletedResearch.Order(StringComparer.Ordinal), research.CompletedResearch!.Order(StringComparer.Ordinal));
-                Assert.Equivalent(after.ResearchRuleStatus, research.ResearchStatuses, strict: true);
-                Assert.Equal(after.ResearchScores[^1] - before.ResearchScores[^1], research.ScoreChange);
-                Assert.Equal(after.ResearchDiary.Count - before.ResearchDiary.Count, research.DiaryEntries);
-                Assert.All(research.ActiveResearch!.Values, Assert.Empty);
-            }
             var control = CampaignState.Restore(after, content, new SplitMix64RandomSource(seed));
             campaign = ReloadRepeatedly(content, campaign, seed, "composed-research-stocks.sav", 3, after);
             AdvanceUnblocked(campaign, 24);

@@ -43,17 +43,15 @@ public sealed class CampaignTimeSpeedTests
     }
 
     [Fact]
-    public void RegisteredPreflightAndTimedHandlersReceiveTheSameExplicitContext()
+    public void TimedHandlersReceiveTheSelectedSpeed()
     {
         var campaign = TestFixtures.CreateLogisticsCampaign(TestFixtures.LoadStrategicLogistics(), "Handler speed");
         var registry = new CampaignCapabilityRegistry();
         List<CampaignTimeSpeed> seen = [];
-        registry.Preflight(1, "speed", (_, _, speed) => { seen.Add(speed); return null; });
         registry.Timed(CampaignTimeTrigger.FiveSeconds, 1, "speed", effects => seen.Add(effects.SelectedSpeed));
         var table = registry.Build();
         var effects = new CampaignState.TimeEffects(campaign, CampaignTimeSpeed.OneHour);
-        Assert.Null(table.Preflight(campaign.Time, CampaignTimeTrigger.FiveSeconds, effects.SelectedSpeed));
         table.Apply(CampaignTimeTrigger.FiveSeconds, effects);
-        Assert.Equal<CampaignTimeSpeed>([CampaignTimeSpeed.OneHour, CampaignTimeSpeed.OneHour], seen);
+        Assert.Equal<CampaignTimeSpeed>([CampaignTimeSpeed.OneHour], seen);
     }
 }

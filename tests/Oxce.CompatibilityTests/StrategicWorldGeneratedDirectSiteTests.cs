@@ -75,7 +75,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         var content = GeneratedDirectSiteContent();
         var initial = GeneratedDirectSiteSnapshot(content, 41);
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("DIRECT_MARKER", int.MaxValue), content,
-            new SplitMix64RandomSource(41)), "Mission site marker IDs are exhausted or collide with a saved target.");
+            new SplitMix64RandomSource(41)), OutOfRange("the day's tick"));
         var limited = initial with
         { Regions = [initial.Regions[0] with { ActivityAlien = [int.MaxValue - 3] }, .. initial.Regions.Skip(1)] };
         AssertTimeBlocked(CampaignState.Restore(limited, content, new SplitMix64RandomSource(41)),
@@ -167,9 +167,9 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         Assert.Empty(campaign.Capture().World.Missions);
         Assert.Empty(campaign.Capture().World.MissionSites);
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("DIRECT_MARKER", int.MaxValue - 1), content,
-            new SplitMix64RandomSource(41)), "Mission site marker IDs are exhausted or collide with a saved target.");
+            new SplitMix64RandomSource(41)), OutOfRange(hunting ? "the half hour's tick" : "the day's tick"));
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO_UNIQUE", int.MaxValue), content,
-            new SplitMix64RandomSource(41)), "UFO unique IDs are exhausted or collide with a saved UFO.");
+            new SplitMix64RandomSource(41)), OutOfRange(hunting ? "the half hour's tick" : "the day's tick"));
     }
 
     [Theory]
@@ -188,7 +188,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         Assert.Equal(Enumerable.Range(int.MaxValue - count, count), campaign.Capture().World.MissionSites.Select(site => site.Id));
         Reload(content, campaign, 41, "generated-direct-alternative-last-id.sav");
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("DIRECT_MARKER", int.MaxValue - count + 1), content,
-            new SplitMix64RandomSource(41)), "Mission site marker IDs are exhausted or collide with a saved target.");
+            new SplitMix64RandomSource(41)), OutOfRange(hunting ? "the half hour's tick" : "the day's tick"));
         var twoSources = initial with
         {
             World = initial.World with
@@ -198,7 +198,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             },
         };
         AssertTimeBlocked(CampaignState.Restore(twoSources, content, new SplitMix64RandomSource(41)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            OutOfRange(hunting ? "the half hour's tick" : "the day's tick"));
     }
 
     [Theory]
@@ -281,7 +281,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         {
             var content = GeneratedDirectSiteContent(hunting, deployment, objective: 3);
             AssertTimeBlocked(CampaignState.Restore(GeneratedDirectSiteSnapshot(content, 41, hunting), content,
-                new SplitMix64RandomSource(41)), "Direct mission site duration is outside the supported range.");
+                new SplitMix64RandomSource(41)), "Mission site duration is outside the supported range.");
         }
     }
 
@@ -346,7 +346,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             Assert.Equal(int.MaxValue, after.NextIds["DIRECT_MARKER"]);
             Reload(content, campaign, seed, "generated-expiry-capacity-after.sav");
             AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("shared", int.MaxValue - 2 * count + 1), content,
-                new SplitMix64RandomSource(seed)), "Mission site custom counter exceeds the supported range.");
+                new SplitMix64RandomSource(seed)), OutOfRange("the day's tick"));
             var twoSources = initial with
             {
                 World = initial.World with
@@ -355,7 +355,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
                 },
             };
             AssertTimeBlocked(CampaignState.Restore(twoSources.WithNextId("DIRECT_MARKER", 1), content,
-                new SplitMix64RandomSource(seed)), "Mission site custom counter exceeds the supported range.");
+                new SplitMix64RandomSource(seed)), OutOfRange("the day's tick"));
         }
     }
 
@@ -378,7 +378,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            IdentityHeld("DIRECT_MARKER", shiftedId));
         foreach (var counter in decrease ? new[] { 1, 5 } : new[] { 5 })
         {
             var safe = initial.WithNextId("DIRECT_MARKER", counter) with
@@ -398,8 +398,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     [Fact]
     public void LateHuntingCannotReuseSurvivingDailyBirthIdAfterExpiryDecreases()
     {
-        // The expiring saved site (id 3) lies in the forecast window although it expires before the hunting birth, so this
-        // tick is stopped by the window, a conservative named refusal, not by the S16c mark (those are tested below).
+        // The expiry decreases the counter, so the hunting birth would draw a number that a surviving birth of the day holds.
         TestFixtures.LoadVerifiedManifest("strategic-site-spawn");
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
         var content = GeneratedDirectSiteContent(hunting: true, expiryShift: -1, bothCallers: true);
@@ -413,7 +412,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             { MissionSites = [new(3, "DIRECT_OVERRIDE", "GENERATED_EXPIRY_SHIFT", "RACE_A", 0.2, 0.1, 0) { Detected = true }] },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            IdentityHeld("DIRECT_MARKER", 5));
         var safe = initial with { World = initial.World with { MissionSites = [] } };
         var campaign = CampaignState.Restore(safe, content, new SplitMix64RandomSource(41));
         AdvanceUnblocked(campaign, 1);
@@ -432,7 +431,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     [Fact]
     public void LateHuntingCannotReuseProducedCraftIdAfterExpiryDecreases()
     {
-        // As above: the expiring saved site is in the forecast window, which refuses before the S16c mark matters.
+        // As above, with a produced craft that holds the number.
         TestFixtures.LoadVerifiedManifest("strategic-site-spawn");
         TestFixtures.LoadVerifiedManifest("strategic-research-production");
         var content = GeneratedDirectSiteContent(hunting: true, expiryShift: -1, produceMarkerCraft: true);
@@ -449,7 +448,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             { MissionSites = [new(3, "DIRECT_OVERRIDE", "GENERATED_EXPIRY_SHIFT", "RACE_A", 0.2, 0.1, 0) { Detected = true }] },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            IdentityHeld("DIRECT_MARKER", 5));
         var safe = initial with { World = initial.World with { MissionSites = [] } };
         var campaign = CampaignState.Restore(safe, content, new SplitMix64RandomSource(41));
         AdvanceUnblocked(campaign, 1);
@@ -479,9 +478,8 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     [Fact]
     public void LateHuntingAfterTwoExpiryDecreasesDrawsBelowTheNewbornDailyBirthOnAShadow()
     {
-        // The daily birth draws 5 and two expiring sites decrease the counter to 4 before the late hunting birth draws 4: the
-        // forecast cannot follow the order, so the tick is marked and the allocation's check finds no collision (S16c). The
-        // fixture with one expiring site draws 5 twice and is refused above, where the birth is.
+        // The daily birth draws 5 and two expiring sites decrease the counter to 4 before the late hunting birth draws 4, which
+        // nothing holds (S16c). With one expiring site the hunting birth would draw 5 again and is refused, below.
         TestFixtures.LoadVerifiedManifest("strategic-site-spawn");
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
         var content = GeneratedDirectSiteContent(hunting: true, expiryShift: -1, bothCallers: true);
@@ -499,9 +497,8 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     [Fact]
     public void LateHuntingWhoseDrawRepeatsTheNewbornDailyBirthIsRefused()
     {
-        // One expiring site brings the counter back to the daily birth's 5, which the hunting birth would draw. The tick is
-        // marked and played on the shadow, where the forecast window sees the daily birth as a saved site and refuses before
-        // the allocation's own check does (S16c).
+        // One expiring site brings the counter back to the daily birth's 5, which the hunting birth would draw:
+        // the allocation refuses it (S16c).
         TestFixtures.LoadVerifiedManifest("strategic-site-spawn");
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
         var content = GeneratedDirectSiteContent(hunting: true, expiryShift: -1, bothCallers: true);
@@ -510,7 +507,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             Time = new(1, 1, 1, 1999, 23, 59, 55),
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            IdentityHeld("DIRECT_MARKER", 5));
     }
 
     [Fact]

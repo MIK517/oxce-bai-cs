@@ -107,7 +107,7 @@ public sealed class StrategicWorldOptionalBaseEscortFuelParityTests
         var craft = owner.Crafts.Single(craft => craft.Id == 2);
         var state = craft.Logistics!;
         var rules = content.RuntimeRules;
-        var maximum = CraftLogistics.EffectiveSpeedMaximum(rules.Crafts[rules.Crafts.GetRequired(craft.RuleId)].Value, state.Weapons, rules);
+        Assert.True(CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[rules.Crafts.GetRequired(craft.RuleId)].Value, state.Weapons, rules, out var maximum));
         var threshold = WorldFlight.FuelLimit(false, maximum, WorldGeometry.Distance(
             new(state.Longitude, state.Latitude), new(owner.Longitude, owner.Latitude)));
         return initial.WithCraft(craft.RuleId, craft => craft with { Logistics = craft.Logistics! with { Fuel = threshold + returnBurn } });

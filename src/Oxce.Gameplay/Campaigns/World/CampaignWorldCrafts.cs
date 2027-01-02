@@ -55,7 +55,6 @@ public sealed record CraftTargetLost(int BaseId, string CraftTypeId, int CraftId
 internal sealed partial class CampaignWorld
 {
     private readonly HashSet<int> _followedWaypointIds = [];
-    private readonly HashSet<(string TypeId, int Id)> _possibleCraftReturns = [];
     private readonly HashSet<(string TypeId, int Id)> _returnedCraftTargets = [];
 
     private void RegisterCraftOperations(CampaignCapabilityRegistry registry)
@@ -66,7 +65,6 @@ internal sealed partial class CampaignWorld
         registry.Command<TransferCraftToBase>(TransferToBase);
         registry.Command<PatrolCraft>(Patrol);
         registry.Command<DispatchCraftWing>(DispatchWing);
-        registry.Preflight(CampaignPreflightOrder.CraftMovement, "craft movement", (_, highest) => CraftMovementReason(highest));
         registry.Timed(CampaignTimeTrigger.FiveSeconds, CampaignTimeOrder.FiveSecondsWorldCrafts,
             "world craft movement", MoveCrafts);
         registry.Timed(CampaignTimeTrigger.TenMinutes, CampaignTimeOrder.TenMinutesWorldCraftFuel,
@@ -93,7 +91,7 @@ internal sealed partial class CampaignWorld
         // ConfirmDestinationState::btnOkClick cancels auto-patrol only for crafts that can use it.
         owner.Crafts[index] = craft with
         {
-            Logistics = SetDestination(state with { IsAutoPatrolling = state.IsAutoPatrolling && !rule.AutoPatrol },
+            Logistics = Launch(state with { IsAutoPatrolling = state.IsAutoPatrolling && !rule.AutoPatrol },
                 speed, destination),
         };
         return new CampaignCommandResult([new CraftDestinationChanged(owner.Id, command.CraftTypeId,
@@ -136,8 +134,6 @@ internal sealed partial class CampaignWorld
     /// <summary>Craft::getLowFuel or getMissionComplete: the craft is already heading home.</summary>
     private static bool IsReturningHome(CraftLogisticsState state) => state.LowFuel || state.MissionComplete;
 
-    // Craft::setDestination's _takeoff of a craft at its base.
-    private const int TakeoffTicks = 60;
     private const string ReturningReason = WorldCommandReasons.Returning;
 
     private CampaignCommandResult Patrol(PatrolCraft command)
@@ -241,65 +237,21 @@ internal sealed partial class CampaignWorld
     }
 
     /// <summary>
-    /// A stationary craft is not a blocked campaign: the reference simply never reaches a
-    /// destination it cannot fly to. Time stops only for state this slice cannot simulate
-    /// (a pursuit or landing target) or cannot trust (out-of-range craft state).
+    /// Why the craft pass cannot move a craft that flies, or null. Whatever it names the test of a five-second tick's events names
+    /// too (<see cref="DueCraftEvent"/>), as no later check stops a tick on the campaign itself. A craft in its base needs none of it.
     /// </summary>
-    private string? CraftMovementReason(CampaignTimeTrigger highest)
+    private string? AirborneCraftReason(CraftLogisticsState state, RuntimeCraftRule rule, out int speedMaximum)
     {
-        var bases = campaign.BaseStates;
-        var possibleRelaunches = 0;
-        _possibleCraftReturns.Clear();
-        for (var baseIndex = 0; baseIndex < bases.Count; baseIndex++)
-        {
-            var owner = bases[baseIndex];
-            for (var craftIndex = 0; craftIndex < owner.Crafts.Count; craftIndex++)
-            {
-                var craft = owner.Crafts[craftIndex];
-                var state = craft.Logistics;
-                var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
-                // A destroyed craft is lost before it moves; DestroyedCraftReason checks that loss.
-                if (IsLostCraft(state, rule)) continue;
-                if (CraftConditionReason(state, rule) is { } reason) return reason;
-                if (highest >= CampaignTimeTrigger.ThirtyMinutes && state.IsAutoPatrolling && rule.AutoPatrol &&
-                    (state.Status == "STR_REFUELLING" || highest >= CampaignTimeTrigger.OneHour &&
-                        (state.Status == "STR_REARMING" || state.Status == "STR_READY" && rule.RefuelItem is not null)))
-                    possibleRelaunches++;
-                if (state.Status == "STR_OUT" || highest >= CampaignTimeTrigger.ThirtyMinutes && state.IsAutoPatrolling && rule.AutoPatrol)
-                    _possibleCraftReturns.Add((campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule), craft.Id));
-                if (state.Status != "STR_OUT") continue;
-                if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons,
-                        campaign.Content.RuntimeRules, out _))
-                    return SpeedRangeReason;
-                if (state.Fuel < 0 || state.Takeoff < 0)
-                    return "Airborne craft fuel or takeoff state is out of range.";
-                if (!new WorldPosition(state.Longitude, state.Latitude).IsNormalized)
-                    return "Airborne craft coordinates are invalid.";
-                if (CraftArrivalReason(craft, state) is { } arrivalReason) return arrivalReason;
-            }
-            if (highest < CampaignTimeTrigger.OneHour) continue;
-            // Transfer::advance/checkup precedes refuelling and auto-patrol relaunch.
-            // Check arriving craft before any of those handlers can mutate the campaign.
-            foreach (var transfer in owner.Transfers)
-            {
-                if (transfer.Delivered || transfer.Hours > 1 || transfer.Craft?.Logistics is not { } state) continue;
-                var rules = campaign.Content.RuntimeRules;
-                var rule = rules.Crafts.GetRequiredValue(transfer.Craft.RuleId);
-                if (CraftConditionReason(state, rule) is { } reason) return reason;
-                if (state.IsAutoPatrolling && rule.AutoPatrol) possibleRelaunches++;
-            }
-        }
-        // Native stopHuntingXcomCraft inspects every UFO, including dormant
-        // contacts and a malformed craft destination without hunting flags.
-        foreach (var ufo in _ufos)
-            if (ufo.Destination is { Kind: WorldTargetKind.Craft } target &&
-                _possibleCraftReturns.Contains((target.TypeId, target.Id)) && ufo.OriginalWaypoint is not { IsNormalized: true })
-                return HuntStateReason;
-        // Reserve an upper bound: hourly servicing, arrivals and produced fuel can
-        // enter refuelling before relaunch. ReuseItem also changes READY craft with
-        // missing fuel. No forecast mutates stocks or consumes RNG.
-        return CanAllocateWaypointIds(possibleRelaunches) ? null : WaypointIdReason;
+        if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, campaign.Content.RuntimeRules, out speedMaximum))
+            return SpeedRangeReason;
+        return state.Fuel < 0 || state.Takeoff < 0 ? "Airborne craft fuel or takeoff state is out of range." : null;
     }
+
+    /// <summary>
+    /// Whether <c>Craft::think</c> moves the craft: it asks no status, so one that is not out and has a destination, as only a save can
+    /// hold it, takes off and flies too. It keeps its status until it comes home.
+    /// </summary>
+    private static bool Flies(CraftLogisticsState state) => state.Status == "STR_OUT" || state.Destination is not null;
 
     private const string WaypointIdReason = WorldCommandReasons.WaypointIds;
 
@@ -326,34 +278,27 @@ internal sealed partial class CampaignWorld
         return damageMaximum > 0 && state.Damage >= damageMaximum;
     }
 
-    private string? CraftConditionReason(CraftLogisticsState state, RuntimeCraftRule rule)
+    /// <summary>
+    /// Craft::setDestination: one that is not out takes off for 60 five-second ticks, and none flies on where it is at half its speed.
+    /// The status stays; the player's orders set it (<see cref="Launch"/>).
+    /// </summary>
+    internal static CraftLogisticsState SetDestination(CraftLogisticsState state, int speedMaximum, WorldTargetReference? destination)
     {
-        // A craft arriving by transfer lands in STR_REPAIRS (a destroyed craft has damage) and the same tick's craft pass removes it.
-        if (!CraftLogistics.TryEffectiveGeoscapeShields(rule, state.Weapons, campaign.Content.RuntimeRules,
-                out _, out _))
-            return "Craft geoscape shield stats exceed the supported range.";
-        if (state.IsAutoPatrolling)
+        var speed = destination is null ? speedMaximum / 2 : speedMaximum;
+        return state with
         {
-            if (!new WorldPosition(state.AutoPatrolLongitude, state.AutoPatrolLatitude).IsNormalized)
-                return "Craft auto-patrol coordinates are invalid.";
-            if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, campaign.Content.RuntimeRules, out _))
-                return SpeedRangeReason;
-        }
-        return null;
-    }
-
-    /// <summary>Craft::setDestination: a craft leaving its base takes off for 60 five-second ticks.</summary>
-    internal static CraftLogisticsState SetDestination(CraftLogisticsState state, int speedMaximum,
-        WorldTargetReference destination) => state with
-        {
-            Status = "STR_OUT",
             Destination = destination,
-            Takeoff = state.Status == "STR_OUT" ? state.Takeoff : TakeoffTicks,
-            Speed = speedMaximum,
-            SpeedRadian = WorldGeometry.RadianSpeed(speedMaximum),
+            Takeoff = state.Status == "STR_OUT" ? state.Takeoff : CraftLogisticsState.TakeoffTicks,
+            Speed = speed,
+            SpeedRadian = WorldGeometry.RadianSpeed(speed),
             SpeedLongitude = 0,
             SpeedLatitude = 0,
         };
+    }
+
+    /// <summary>A craft sent out: its destination, or a patrol where it is, and the status (ConfirmDestinationState::btnOkClick).</summary>
+    internal static CraftLogisticsState Launch(CraftLogisticsState state, int speedMaximum, WorldTargetReference? destination) =>
+        SetDestination(state, speedMaximum, destination) with { Status = "STR_OUT" };
 
     private const string SpeedRangeReason = WorldCommandReasons.SpeedRange;
 
@@ -371,14 +316,16 @@ internal sealed partial class CampaignWorld
             {
                 var craft = owner.Crafts[index];
                 var state = craft.Logistics;
-                if (IsLostCraft(state, campaign.Content.RuntimeRules.Crafts[craft.Rule].Value))
+                var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
+                if (IsLostCraft(state, rule))
                 {
                     LoseDestroyedCraft(owner, index--);
                     continue;
                 }
                 WorldTargetReference? arrival = null;
-                if (state.Status == "STR_OUT")
+                if (Flies(state))
                 {
+                    if (AirborneCraftReason(state, rule, out _) is { } reason) throw new UnsupportedTickException(reason);
                     var destinationBefore = state.Destination;
                     state = RepairCraftPursuit(owner, craft, state, effects);
                     if (destinationBefore is not null) ReleaseInterceptionCraft(owner, craft, destinationBefore);
@@ -394,29 +341,18 @@ internal sealed partial class CampaignWorld
                 // attack skips the shields and arrivals of the craft after it.
                 if (!_ufoIsAttackingThisTick)
                 {
-                    var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
                     if (!CraftLogistics.TryEffectiveGeoscapeShields(rule, state.Weapons, campaign.Content.RuntimeRules,
                             out var capacity, out var recharge))
-                        throw new UnsupportedTickException("Craft shield stats changed after world preflight.");
+                        throw new UnsupportedTickException("Craft geoscape shield stats exceed the supported range.");
                     state = CraftServicing.RechargeGeoscapeShield(state, capacity, recharge, campaign.Random);
                 }
                 if (arrival is { } reached && !_ufoIsAttackingThisTick)
                 {
                     if (reached.Kind == WorldTargetKind.Waypoint)
                     {
-                        if (!CraftLogistics.TryEffectiveSpeedMaximum(
-                            campaign.Content.RuntimeRules.Crafts[craft.Rule].Value, state.Weapons,
-                            campaign.Content.RuntimeRules, out var maximum))
-                            throw new UnsupportedTickException("Craft speed changed after world preflight.");
-                        var speed = maximum / 2;
-                        state = state with
-                        {
-                            Destination = null,
-                            Speed = speed,
-                            SpeedRadian = WorldGeometry.RadianSpeed(speed),
-                            SpeedLongitude = 0,
-                            SpeedLatitude = 0,
-                        };
+                        if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, campaign.Content.RuntimeRules, out var maximum))
+                            throw new UnsupportedTickException(SpeedRangeReason);
+                        state = SetDestination(state, maximum, null);
                         if (!state.IsAutoPatrolling)
                             effects.Notify(new CraftArrivedAtWaypoint(owner.Id,
                                 campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule), craft.Id,
@@ -468,14 +404,12 @@ internal sealed partial class CampaignWorld
         var from = new WorldPosition(state.Longitude, state.Latitude);
         if (!takingOff)
         {
-            var speedRadian = WorldGeometry.RadianSpeed(state.Speed);
-            var vector = WorldGeometry.SpeedVector(from, to, speedRadian);
-            var moved = WorldGeometry.Move(from, to, speedRadian, vector);
+            var moved = StepCraft(from, to, state.Speed, takeoff: 0, out var vector);
             state = state with
             {
                 Longitude = moved.Longitude,
                 Latitude = moved.Latitude,
-                SpeedRadian = speedRadian,
+                SpeedRadian = WorldGeometry.RadianSpeed(state.Speed),
                 SpeedLongitude = vector.Longitude,
                 SpeedLatitude = vector.Latitude,
             };
@@ -490,6 +424,16 @@ internal sealed partial class CampaignWorld
         return state;
     }
 
+    /// <summary>A craft's place after its step to <paramref name="to"/>; one that still takes off stays where it is.</summary>
+    private static WorldPosition StepCraft(WorldPosition from, WorldPosition to, int speed, int takeoff, out (double Longitude, double Latitude) vector)
+    {
+        vector = default;
+        if (takeoff > 0) return from;
+        var speedRadian = WorldGeometry.RadianSpeed(speed);
+        vector = WorldGeometry.SpeedVector(from, to, speedRadian);
+        return WorldGeometry.Move(from, to, speedRadian, vector);
+    }
+
     private void StopHuntingReturnedCrafts()
     {
         if (_returnedCraftTargets.Count == 0) return;
@@ -501,9 +445,11 @@ internal sealed partial class CampaignWorld
             var ufo = _ufos[index];
             if (ufo.Destination is not { Kind: WorldTargetKind.Craft } target ||
                 !_returnedCraftTargets.Contains((target.TypeId, target.Id))) continue;
+            // SavedGame::stopHuntingXcomCraft asks no state of the UFO, and reads the waypoint without a guard.
+            if (ufo.OriginalWaypoint is not { IsNormalized: true }) throw new UnsupportedTickException(HuntStateReason);
             var restored = WorldHunting.Restore(ufo);
             var speed = WorldGeometry.RadianSpeed(restored.Speed);
-            var vector = WorldGeometry.SpeedVector(restored.Position, restored.Destination!.Position, speed);
+            var vector = WorldGeometry.SpeedVector(restored.Place, restored.Destination!.Position, speed);
             _ufos[index] = restored with
             {
                 SpeedRadian = speed,
@@ -535,7 +481,8 @@ internal sealed partial class CampaignWorld
         }
         else if (destination.Kind == WorldTargetKind.Ufo && TargetUfo(destination) is { } ufo)
         {
-            position = ufo.Position;
+            // Craft::reachedDestination compares a UFO's own numbers, also those off the globe, which no craft has.
+            position = ufo.Place;
             return true;
         }
         else if (destination.Kind == WorldTargetKind.Craft && TargetCraft(destination)?.Logistics is { } craft)
@@ -594,27 +541,18 @@ internal sealed partial class CampaignWorld
         }
     }
 
-    // Pure transition shared by time10Minutes and arrival preflight. Fuel return precedes
-    // time5Seconds even when its notification pauses subsequent ticks.
     private CraftLogisticsState AdvanceCraftFuel(CampaignState.BaseState owner, CampaignState.CraftState craft,
-        CraftLogisticsState state, IReadOnlyDictionary<(string TypeId, int Id), CraftLogisticsState>? projectedCrafts = null) =>
-        AdvanceCraftFuel(owner, craft, state, out _, projectedCrafts);
-
-    private CraftLogisticsState AdvanceCraftFuel(CampaignState.BaseState owner, CampaignState.CraftState craft,
-        CraftLogisticsState state, out int fuelItemChange,
-        IReadOnlyDictionary<(string TypeId, int Id), CraftLogisticsState>? projectedCrafts = null)
+        CraftLogisticsState state, out int fuelItemChange)
     {
         fuelItemChange = 0;
         var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
         if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons,
                 campaign.Content.RuntimeRules, out var speedMaximum))
-            throw new UnsupportedTickException("Craft speed changed after world preflight.");
+            throw new UnsupportedTickException(SpeedRangeReason);
         var escortSpeed = 0;
         if (state.Destination is { Kind: WorldTargetKind.Craft } escort)
         {
-            var leader = projectedCrafts is null ? TargetCraft(escort)?.Logistics :
-                projectedCrafts.GetValueOrDefault((escort.TypeId, escort.Id));
-            if (leader is not null && WorldGeometry.Distance(new(state.Longitude, state.Latitude),
+            if (TargetCraft(escort)?.Logistics is { } leader && WorldGeometry.Distance(new(state.Longitude, state.Latitude),
                     new(leader.Longitude, leader.Latitude)) < WorldGeometry.Nautical(campaign.Content.RuntimeRules.Campaign.EscortRange))
                 escortSpeed = leader.Speed;
         }
@@ -649,15 +587,16 @@ internal sealed partial class CampaignWorld
             var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
             if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons,
                     campaign.Content.RuntimeRules, out var speed))
-                throw new UnsupportedTickException("Craft speed changed after world preflight.");
+                throw new UnsupportedTickException(SpeedRangeReason);
             if (!CanAllocateWaypointIds(1))
-                throw new UnsupportedTickException("Waypoint IDs changed after world preflight.");
+                throw new UnsupportedTickException(WaypointIdReason);
             var waypointId = campaign.NextId(WorldTargetReference.WaypointType);
-            var position = new WorldPosition(state.AutoPatrolLongitude, state.AutoPatrolLatitude);
+            // Waypoint::setLongitude and setLatitude put a saved point that is off the globe on it.
+            var position = WorldPosition.Fold(state.AutoPatrolLongitude, state.AutoPatrolLatitude);
             _waypoints.Add(new WaypointSnapshot(waypointId, position.Longitude, position.Latitude));
             owner.Crafts[index] = craft with
             {
-                Logistics = SetDestination(state, speed, WorldTargetReference.ForWaypoint(waypointId, position)),
+                Logistics = Launch(state, speed, WorldTargetReference.ForWaypoint(waypointId, position)),
             };
         }
         effects.AutoPatrolCandidates.Clear();

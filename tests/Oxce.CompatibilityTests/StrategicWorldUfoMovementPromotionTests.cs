@@ -7,14 +7,18 @@ using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// The UFO movement forecast's cases that a shadow run decides (S15): a UFO in a battle runs as the reference's
-/// <c>Ufo::think</c> runs it. A UFO that cannot take its next waypoint is refused by the shadow's execution with the
+/// The UFO movement forecast's cases that an execution decides (S15): a UFO in a battle and one without a mission run as the
+/// reference's <c>Ufo::think</c> runs them. Both states last, so a five-second tick with one runs on the campaign itself (ADR
+/// 0058) and plays as on a shadow. A UFO that cannot take its next waypoint is refused by the shadow's execution with the
 /// reason the forecast gave (the arrival tests of the transit, landing, research and site-research classes). The
 /// destination cases (no destination, a destination that is not the UFO's own waypoint) cannot be reached: a restore
 /// gives every UFO that is not hunting or escorting a waypoint of its own.
 /// </summary>
 public sealed class StrategicWorldUfoMovementPromotionTests
 {
+    // The staged mode promotes the ticks without an event too.
+    public StrategicWorldUfoMovementPromotionTests() => CampaignState.StageEveryTick = false;
+
     private static CampaignState Build(Func<UfoSnapshot, UfoSnapshot> change, ulong seed = 40)
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
@@ -28,7 +32,7 @@ public sealed class StrategicWorldUfoMovementPromotionTests
     }
 
     [Fact]
-    public void AFlyingUfoInABattleIsPromotedAndNotMovedWhereItsSpeedIsZero()
+    public void AFlyingUfoInABattleIsNotMovedWhereItsSpeedIsZero()
     {
         // The restore zeroes the speed of a UFO in a battle, so stepping it does not move it; the control keeps its speed.
         var promoted = Build(static ufo => ufo with { InBattlescape = true });
@@ -36,7 +40,7 @@ public sealed class StrategicWorldUfoMovementPromotionTests
         var before = promoted.Capture().World.Ufos[0];
         var ticks = CampaignState.PromotedTicks;
         AdvanceUnblocked(promoted, 1);
-        Assert.Equal(ticks + 1, CampaignState.PromotedTicks);
+        Assert.Equal(ticks, CampaignState.PromotedTicks);
         var after = Assert.Single(promoted.Capture().World.Ufos);
         Assert.Equal(before.Position, after.Position);
         Assert.True(after.InBattlescape);
@@ -64,7 +68,8 @@ public sealed class StrategicWorldUfoMovementPromotionTests
         var plain = Build(ufo => land(ufo) with { InBattlescape = false }, seed);
         var ticks = CampaignState.PromotedTicks;
         AdvanceUnblocked(promoted, 1);
-        Assert.Equal(ticks + 1, CampaignState.PromotedTicks);
+        // The lift is an event, the countdown is none.
+        Assert.Equal(ticks + (seconds == 5 ? 1 : 0), CampaignState.PromotedTicks);
         AdvanceUnblocked(plain, 1);
         var after = Assert.Single(promoted.Capture().World.Ufos);
         var expected = Assert.Single(plain.Capture().World.Ufos);
@@ -119,36 +124,42 @@ public sealed class StrategicWorldUfoMovementPromotionTests
 
     private static readonly CampaignTime Start = new(1, 1, 1, 1999, 1, 0, 0);
 
-    private static void AssertPromotedAndContinuesAfterReload(CampaignState promoted, CampaignState control, ulong seed, string name)
+    /// <summary>The control plays a tick that runs on the campaign itself on a shadow, and a promoted one without.</summary>
+    private static void AssertPlaysAlikeAndContinuesAfterReload(CampaignState campaign, CampaignState control, bool promoted, ulong seed, string name)
     {
         var ticks = CampaignState.PromotedTicks;
-        AdvanceUnblocked(promoted, 1);
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal(ticks + (promoted ? 1 : 0), CampaignState.PromotedTicks);
+        PromotedFrom(promoted ? CampaignState.NeverPromoted : CampaignTimeTrigger.FiveSeconds, () =>
+        {
+            AdvanceUnblocked(control, 1);
+            return true;
+        });
         Assert.Equal(ticks + 1, CampaignState.PromotedTicks);
-        AdvanceUnblocked(control, 1);
-        Assert.Equivalent(control.Capture(), promoted.Capture(), strict: true);
-        var reloaded = Reload(promoted.Content, promoted, seed, name);
+        AssertSameState(control.Capture(), campaign.Capture());
+        var reloaded = Reload(campaign.Content, campaign, seed, name);
         AssertContinuesLike(control, reloaded, 1);
     }
 
     [Fact]
-    public void ALandedUfoWithNoMissionCountsDownOnAShadowAndTheSaveContinuesLikeTheControl()
+    public void ALandedUfoWithNoMissionCountsDownAndTheSaveContinuesLikeTheControl()
     {
         // Ufo::load reads the mission link only after the first month and Ufo::think for a landed UFO reads only its
         // timer, so the reference plays such a tick; the forecast used to refuse it (S15b).
         var promoted = BuildWithoutMission(static ufo => Land(ufo, 20), Start, 60);
         var control = BuildWithoutMission(static ufo => Land(ufo, 20), Start, 60);
-        AssertPromotedAndContinuesAfterReload(promoted, control, 60, "ufo-no-mission-landed.sav");
+        AssertPlaysAlikeAndContinuesAfterReload(promoted, control, promoted: false, 60, "ufo-no-mission-landed.sav");
         Assert.Equal(15, Assert.Single(promoted.Capture().World.Ufos).SecondsRemaining);
     }
 
     [Fact]
-    public void AFlyingUfoWithNoMissionMovesAndRechargesWithNoRaceBonusOnAShadow()
+    public void AFlyingUfoWithNoMissionMovesAndRechargesWithNoRaceBonus()
     {
         // The shield recharge reads the UFO's own stats, loaded without a race bonus (Ufo.cpp:62, :148).
         var promoted = BuildWithoutMission(static ufo => ufo, Start, 64);
         var control = BuildWithoutMission(static ufo => ufo, Start, 64);
         var before = promoted.Capture().World.Ufos[0];
-        AssertPromotedAndContinuesAfterReload(promoted, control, 64, "ufo-no-mission-flying.sav");
+        AssertPlaysAlikeAndContinuesAfterReload(promoted, control, promoted: false, 64, "ufo-no-mission-flying.sav");
         Assert.NotEqual(before.Position, promoted.Capture().World.Ufos[0].Position);
     }
 
@@ -159,7 +170,7 @@ public sealed class StrategicWorldUfoMovementPromotionTests
             new CampaignTime(1, 1, 1, 1999, 1, 9, 55), 63);
         var control = BuildWithoutMission(static ufo => ufo with { HunterKiller = true },
             new CampaignTime(1, 1, 1, 1999, 1, 9, 55), 63);
-        AssertPromotedAndContinuesAfterReload(promoted, control, 63, "ufo-no-mission-hunter.sav");
+        AssertPlaysAlikeAndContinuesAfterReload(promoted, control, promoted: true, 63, "ufo-no-mission-hunter.sav");
     }
 
     [Fact]

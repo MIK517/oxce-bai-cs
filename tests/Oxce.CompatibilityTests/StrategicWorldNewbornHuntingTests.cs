@@ -62,7 +62,7 @@ public sealed class StrategicWorldNewbornHuntingTests
         { Logistics = craft.Logistics! with { Longitude = origin.Longitude + WorldGeometry.Nautical(100), Latitude = origin.Latitude } })] }]
         };
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO", int.MaxValue), content, new SplitMix64RandomSource(81)),
-            "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the half hour's tick"));
         initial = initial with
         {
             Bases = [initial.Bases[0] with
@@ -167,7 +167,7 @@ public sealed class StrategicWorldNewbornHuntingTests
         var content = RetargetContent(0, noAlert: true);
         var initial = RetargetSnapshot(content);
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO", int.MaxValue), content, new SplitMix64RandomSource(81)),
-            "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the half hour's tick"));
         var owner = initial.Bases[0];
         initial = initial with
         {
@@ -313,8 +313,8 @@ public sealed class StrategicWorldNewbornHuntingTests
         var content = RetargetContent(2, escort: true, huntSpeed: 0, slowStart: true,
             count: 2, immediate: true, hunterPercentage: 50, noAlert: true);
         var initial = RetargetSnapshot(content);
-        AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO", int.MaxValue - 1), content, new SplitMix64RandomSource(81)),
-            "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+        AssertTimeRefusedByItsDraws(content, initial.WithNextId("STR_UFO", int.MaxValue - 1), OutOfRange("the half hour's tick"),
+            static after => after.World.Ufos.Count(static ufo => ufo.Id != 0) < 2);
         HashSet<(bool First, bool Second)> outcomes = [];
         for (ulong seed = 1; seed <= 32; seed++)
         {

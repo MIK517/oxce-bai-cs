@@ -31,8 +31,6 @@ public sealed record CampaignWorldTarget(
     /// <summary>A hunting UFO's current destination, for its flight path (Globe::drawFlights).</summary>
     public bool Hunting { get; init; }
     public WorldPosition? Destination { get; init; }
-    /// <summary>The classified <see cref="UnavailableActionReason"/>.</summary>
-    public CampaignReason? ActionUnavailable { get; init; }
     /// <summary>UfoDetectedState's lists for a UFO; absent for other targets.</summary>
     public CampaignWorldUfoDetails? Ufo { get; init; }
     /// <summary>

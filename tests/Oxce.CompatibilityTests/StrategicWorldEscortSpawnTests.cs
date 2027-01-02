@@ -82,7 +82,9 @@ public sealed class StrategicWorldEscortSpawnTests
                 { UniqueId = target.UniqueId },
             }
         });
-        var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "leader-dependency-before.sav");
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        // A load gives one that stands still beside its target its full speed.
+        if (!kind.EndsWith("-stationary", StringComparison.Ordinal)) campaign = Reload(content, campaign, 81, "leader-dependency-before.sav");
         if (kind is "direct" or "chain")
         {
             AssertInterceptionStarts(campaign);
@@ -294,7 +296,7 @@ public sealed class StrategicWorldEscortSpawnTests
     }
 
     [Fact]
-    public void EscortSpeedMaximumIsValidatedEvenWhenTrajectoryRoundsItToZero()
+    public void AnEscortWithANegativeMaximumFliesAwayFromItsLeader()
     {
         var content = Load(overlay: """
             ufos:
@@ -316,8 +318,21 @@ public sealed class StrategicWorldEscortSpawnTests
                 Missions = [initial.World.Missions[0] with { RuleId = "NEGATIVE_ESCORT_MISSION" }],
             },
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "UFO escort speed exceeds the supported range.");
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        AdvanceUnblocked(campaign, 1);
+        // Ufo::setEscortedUfo takes the maximum as it is, without the percentage of a path.
+        var escort = campaign.Capture().World.Ufos.Single(static ufo => ufo.RuleId == "NEGATIVE_ESCORT");
+        Assert.Equal((true, -1), (escort.Escorting, escort.Speed));
+        campaign = Reload(content, campaign, 81, "negative-escort.sav");
+        var before = Away();
+        AdvanceUnblocked(campaign, 12);
+        Assert.True(Away() > before);
+
+        double Away()
+        {
+            var ufos = campaign.Capture().World.Ufos;
+            return WorldGeometry.Distance(ufos.Single(static ufo => ufo.RuleId == "NEGATIVE_ESCORT").Position, ufos[0].Position);
+        }
     }
 
     [Fact]
@@ -356,11 +371,10 @@ public sealed class StrategicWorldEscortSpawnTests
         AssertNewbornHuntRuns(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)));
     }
 
-    // S15g: a newborn escort whose hunting the forecast cannot prove (its own spawn zone has 257 areas, one more than the
-    // forecast enumerates, all the same point; its saved leader gives the origins) marks the tick and a shadow plays it. The control has 256 areas, which the forecast
-    // proves, and the same point, so the draws and the result are the same. The promoted tick completes and reloads (the open interception window the hunter's attack may leave is not saved, so there is no next-tick comparison).
+    // A newborn escort with its leader of the save: how many areas its own spawn zone has does not matter, as they are all one point. The
+    // window that the hunter's attack may leave open is not saved, so there is no next-tick comparison.
     [Fact]
-    public void NewEscortWithMoreSpawnAreasThanTheForecastEnumeratesRunsOnAShadow()
+    public void ANewEscortOfAnyNumberOfSpawnAreasIsBornBesideItsSavedLeader()
     {
         var captures = new List<CampaignSnapshot>();
         foreach (var count in new[] { 256, 257 })
@@ -373,7 +387,7 @@ public sealed class StrategicWorldEscortSpawnTests
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
             var promoted = CampaignState.PromotedTicks;
             AssertNewbornHuntRuns(campaign);
-            Assert.Equal(count == 256 ? promoted : promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
             Assert.Equal(2, campaign.Capture().World.Ufos.Count);
             captures.Add(campaign.Capture());
             Reload(content, campaign, 81, "new-escort-areas.sav");
@@ -381,10 +395,9 @@ public sealed class StrategicWorldEscortSpawnTests
         Assert.Equivalent(captures[0], captures[1], strict: true);
     }
 
-    // S15g, the origins' site: no saved leader, and an earlier same-tick wave (a possible leader) whose origins the forecast
-    // cannot enumerate (257 areas), so the escort's origins cannot be proven. The newborn escort's own zone is a point.
+    // The same without a leader of the save, after an earlier wave of the tick that may be it. The newborn escort's own zone is a point.
     [Fact]
-    public void NewEscortAfterAnEarlierWaveWithMoreSpawnAreasThanTheForecastEnumeratesRunsOnAShadow()
+    public void ANewEscortIsBornAfterAnEarlierWaveOfAnyNumberOfSpawnAreas()
     {
         var captures = new List<CampaignSnapshot>();
         foreach (var count in new[] { 256, 257 })
@@ -397,7 +410,7 @@ public sealed class StrategicWorldEscortSpawnTests
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
             var promoted = CampaignState.PromotedTicks;
             AssertNewbornHuntRuns(campaign);
-            Assert.Equal(count == 256 ? promoted : promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
             Assert.Equal(2, campaign.Capture().World.Ufos.Count);
             captures.Add(campaign.Capture());
             Reload(content, campaign, 81, "new-escort-origins.sav");
@@ -685,9 +698,9 @@ public sealed class StrategicWorldEscortSpawnTests
             },
         });
         AssertPromotedInterceptionStarts(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)));
-        // The mark goes on checking what the rest of the preflight refuses: the births still reserve their unique IDs.
+        // The births draw their numbers.
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO_UNIQUE", int.MaxValue), content, new SplitMix64RandomSource(81)),
-            "UFO unique IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Theory]
@@ -719,7 +732,9 @@ public sealed class StrategicWorldEscortSpawnTests
         var outcomes = new HashSet<bool>();
         for (ulong seed = 1; seed <= 32; seed++)
         {
-            var campaign = Reload(content, CampaignState.Restore(initial with { RandomState = seed }, content, new SplitMix64RandomSource(seed)), seed, "correlated-leader-before.sav");
+            var campaign = CampaignState.Restore(initial with { RandomState = seed }, content, new SplitMix64RandomSource(seed));
+            // A load gives one that stands still its full speed.
+            if (fast) campaign = Reload(content, campaign, seed, "correlated-leader-before.sav");
             if (!same || fast)
             {
                 if (fast) AssertInterceptionStarts(campaign);
@@ -1124,7 +1139,7 @@ public sealed class StrategicWorldEscortSpawnTests
     }
 
     [Fact]
-    public void CancelledArrivalForecastDoesNotOverflowAnUnvalidatedPriorBirth()
+    public void AUfoThatItsMissionCannotCountIsNotBorn()
     {
         var content = Load("""
             alienMissions:
@@ -1144,7 +1159,7 @@ public sealed class StrategicWorldEscortSpawnTests
             }
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Mission counter forecasts exceed the supported range.");
+            "Alien mission wave spawning requires world simulation.");
     }
 
     [Fact]
@@ -1247,58 +1262,6 @@ public sealed class StrategicWorldEscortSpawnTests
         }
     }
 
-    [Fact]
-    public void LoadedEscortNewLeaderScansAreBoundedBeforeAnyBirth()
-    {
-        var content = Load(overlay: """
-            alienMissions:
-              - type: MANY_IDLE_ESCORT_LEADERS
-                objective: 0
-                waves:
-                  - {ufo: UFO_SCOUT, count: 400, trajectory: TRAJ_SPAWN_FIXED, timer: 0}
-            """);
-        var initial = IdleEscortSnapshot(content, "MANY_IDLE_ESCORT_LEADERS");
-        var source = initial.World.Ufos[0];
-        initial = initial with
-        {
-            World = initial.World with
-            {
-                Missions = [initial.World.Missions[0] with { LiveUfos = 800 }],
-                Ufos = Enumerable.Range(0, 800).Select(index => source with
-                {
-                    UniqueId = 10000 + index,
-                    Id = 10000 + index,
-                }).ToArray(),
-            },
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "UFO escort movement exceeds the supported work limit.");
-    }
-
-    [Fact]
-    public void ImmediateEscortSelectionReservesWorkBeforeAnyBirth()
-    {
-        var content = Load(overlay: """
-            alienMissions:
-              - type: MANY_ESCORTS
-                objective: 0
-                waves:
-                  - {ufo: ESCORT_HUNTER, count: 1001, trajectory: TRAJ_ESCORT_SPAWN, timer: 0, hunterKillerPercentage: 100, escort: true}
-            """);
-        var initial = SpawnSnapshot(content, UfoStatus.Flying);
-        initial = initial with
-        {
-            World = initial.World with
-            {
-                Ufos = [],
-                Missions = [initial.World.Missions[0] with { RuleId = "MANY_ESCORTS", NextWave = 0, LiveUfos = 0 }],
-            },
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "New UFO escort selection exceeds the supported work limit.");
-    }
-
-
     [Theory]
     [InlineData(false, 2, 1)]
     [InlineData(true, 2, 1)]
@@ -1387,7 +1350,11 @@ public sealed class StrategicWorldEscortSpawnTests
         Assert.Contains(initial.Regions, region => region.RuleId == "ESCORT_SCORE_REGION");
         Assert.Contains(initial.Countries, owner => owner.RuleId == "ESCORT_SCORE_COUNTRY");
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
-        if (room < Math.Abs(score))
+        // Only a leader that is no hunter takes the escort to its place, where the escort scores.
+        if (room < Math.Abs(score) && newborn && leaderPercentage != 0)
+            AssertTimeRefusedByItsDraws(content, initial, "UFO alien activity exceeds the supported range.",
+                static after => !after.World.Ufos.Any(ufo => ufo.Escorting));
+        else if (room < Math.Abs(score))
             AssertTimeBlocked(campaign, "UFO alien activity exceeds the supported range.");
         else
         {

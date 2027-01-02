@@ -2,7 +2,7 @@ using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns.World;
 
-/// <summary>Immutable rule readers shared by detection execution and bounded forecasts.</summary>
+/// <summary>Immutable rule readers of the detection scripts.</summary>
 internal static class WorldDetectionRuleQueries
 {
     internal static bool Supports(string name) => CampaignWorld.DetectionUnitRuleStat(name).Key is not null ||
@@ -46,7 +46,7 @@ internal static class WorldDetectionRuleQueries
             : rules.Research.GetRequiredValue(id).Points,
         RuntimeRuleCatalog => name == "RuleMod.getMaxViewDistance" ? rules.Campaign.MaximumViewDistance
             : rules.Campaign.MaximumDarknessToSeeUnits,
-        _ => throw new InvalidOperationException("Detection immutable rule receiver was not preflighted."),
+        _ => throw new UnsupportedTickException("Detection immutable rule receiver has no handler."),
     };
 
     private static int Family(string name) => name.StartsWith("RuleArmor.", StringComparison.Ordinal) ? 1 :

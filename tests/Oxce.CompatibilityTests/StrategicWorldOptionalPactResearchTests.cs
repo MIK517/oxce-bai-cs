@@ -79,19 +79,17 @@ public sealed class StrategicWorldOptionalPactResearchTests
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
-    public void PossibleNewEligibilityReservesBirthCapacityBeforeDailyPactMutation(int caller)
+    public void ANewPactsBaseWithoutAMarkerNumberIsRefusedOnlyWhenItIsBorn(int caller)
     {
         var content = Content(caller);
         // Both initial pact states are ineligible, but source deletion makes them eligible.
         foreach (var flags in IneligibleFlags)
         {
             var initial = Snapshot(content, 17, caller, flags).WithNextId("OPTIONAL_PACT_MARKER", int.MaxValue);
-            AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-                "Base objective IDs are exhausted or collide.");
+            AssertTimeRefusedByItsDraws(content, initial, OutOfRange("the day's tick"), static after => !after.CompletedResearch.Contains("BONUS"));
             initial = Snapshot(content, 17, caller, flags);
             initial = initial with { World = initial.World with { AlienBaseBirthSequence = ulong.MaxValue } };
-            AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-                "Base objective birth sequence is exhausted.");
+            AssertTimeRefusedByItsDraws(content, initial, OutOfRange("the day's tick"), static after => !after.CompletedResearch.Contains("BONUS"));
         }
     }
 
@@ -214,7 +212,7 @@ public sealed class StrategicWorldOptionalPactResearchTests
                 Speed = 0,
                 Longitude = 0.2,
                 Latitude = 0.1,
-                Destination = WorldTargetReference.ForWaypoint(1, new(1, 0.6))
+                Destination = null,
             },
         });
         var source = new AlienBaseSnapshot(6, "OPTIONAL_PACT_SOURCE", "RACE_A", 0.2, 0.1)
@@ -232,7 +230,6 @@ public sealed class StrategicWorldOptionalPactResearchTests
                 AlienBaseBirthSequence = caller >= 2 ? 9UL : 8UL,
                 AlienBases = caller >= 2 ? [source, generator] : [source],
                 Missions = caller == 1 ? [new(4, "OPTIONAL_PACT_MISSION", "REGION", "RACE_A", 0, 0, 0, 0, -1)] : [],
-                Waypoints = caller == 3 ? [new(1, 1, 0.6)] : [],
             },
         };
     }

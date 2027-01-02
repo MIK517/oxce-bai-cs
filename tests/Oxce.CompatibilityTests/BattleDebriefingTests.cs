@@ -281,6 +281,18 @@ public sealed class BattleDebriefingTests
     }
 
     [Fact]
+    public void ALostLandedUfoWhoseNumbersPassTheRangeIsNoMatterForTheDebriefing()
+    {
+        // The loss reads the UFO's mission, race, region and wave. A won battle has no other answer than its debriefing.
+        var arena = Landed(rules: static rules => Replaced(rules, "\nufos:\n",
+            "\nufos:\n  - type: UFO_HUNTER\n    shieldRechargeInGeoscape: 2147483647\n    raceBonus: {RACE_A: {shieldRechargeInGeoscape: 1}}\n"),
+            adjust: static snapshot => snapshot with { World = snapshot.World with { Ufos = [snapshot.World.Ufos[0] with { RuleId = "UFO_HUNTER" }] } });
+        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
+        Debrief(arena);
+        Assert.Empty(arena.Campaign.Capture().World.Ufos);
+    }
+
+    [Fact]
     public void AnInterruptRollFollowsTheUfosWaveWithNoRetaliationDrawn()
     {
         // The mission's second wave (the hunters) interrupts it by 50 percent: one draw, taken after the UFO's damage.
@@ -405,6 +417,23 @@ public sealed class BattleDebriefingTests
         Assert.Equal(abort ? WorldTargetKind.AlienBase : WorldTargetKind.Base, Craft(after, "INTERCEPTOR").Destination!.Kind);
         var mission = Assert.Single(after.World.Missions);
         Assert.Equal((abort, abort), (mission.AlienBase is not null, !mission.Interrupted));
+    }
+
+    [Fact]
+    public void ASiteThatNamesTheDeletedUfoNamesNoneAfterwards()
+    {
+        // Only a save can link a landed UFO to a site. The reference keeps a pointer to the deleted UFO; a load finds none and clears it.
+        var arena = Landed(adjust: snapshot => snapshot with
+        {
+            World = snapshot.World with
+            {
+                MissionSites = [new MissionSiteSnapshot(8, "MISSION_SITE", "SITE_DEPLOY", "RACE_A", 1, 0.5, 36000) { UfoUniqueId = snapshot.World.Ufos[0].UniqueId }],
+            },
+        });
+        Debrief(arena, abort: false);
+        var after = arena.Campaign.Capture().World;
+        Assert.Empty(after.Ufos);
+        Assert.Equal(0, Assert.Single(after.MissionSites).UfoUniqueId);
     }
 
     [Theory]
@@ -838,6 +867,22 @@ public sealed class BattleDebriefingTests
     }
 
     [Fact]
+    public void ALostLandedUfoWhoseRetaliationsRegionLeadsToAnUndefinedOneRefusesTheDebriefingOnlyForAnOperationBase()
+    {
+        const string Undefined = "\nregions:\n  - type: REGION\n    missionRegion: MISSING\n";
+        // AlienMission::start throws where it makes or looks for the operation base.
+        var based = Landed(rules: static rules => rules + Replaced(Retaliation, "    retaliationOdds: 100\n",
+            "    retaliationOdds: 100\n  - type: MISSION_RETALIATION\n    operationType: 2\n    operationBaseType: ALIEN_BASE_DEPLOY\n    operationSpawnZone: 0\n") + Undefined);
+        Assert.Equal("A retaliation region's mission region is not defined.", RefusedBy(based));
+        // A mission without one begins, and the battle is over: a refusal would leave it no end. It begins as AlienMission::load leaves it.
+        var arena = Landed(rules: static rules => WithRetaliation(rules) + Undefined);
+        Assert.Null(RefusedBy(arena));
+        Debrief(arena);
+        var mission = Assert.Single(arena.Campaign.Capture().World.Missions, static mission => mission.RuleId == "MISSION_RETALIATION");
+        Assert.Equal((true, arena.Campaign.Content.RuntimeRules.Regions.Rules[0].Id), (mission.Interrupted, mission.RegionId));
+    }
+
+    [Fact]
     public void ALandedUfoBeforeTheFirstMonthRecordsNoRaceAndTriggersNoRetaliation()
     {
         // A month of -1 cannot start a battle, so the campaign is restored with it afterwards (DebriefingState.cpp:1341-1358: the race and the retaliation need a month).
@@ -970,6 +1015,26 @@ public sealed class BattleDebriefingTests
         Assert.False(owner.InBattlescape);
         Assert.Equal((true, "STR_BASE", 0, false), (debriefing.Site.BaseDefense, debriefing.Site.Target, debriefing.Site.BaseId, debriefing.DestroyBase));
         Assert.Equal(("UFO_HUNTER", "RACE_A", "REGION"), (debriefing.Site.Ufo, debriefing.Site.AlienRace, debriefing.Mission.Region));
+    }
+
+    [Fact]
+    public void TheCargoOfACraftInADemolishedHangarSaturatesAFullStock()
+    {
+        // A finished battle has no other way on than its debriefing, whose recoveries saturate too (ADR 0044).
+        var (campaign, battle) = BattleDebriefingFinishTests.Defended(facilities: DefendedBase,
+            edit: static rules => BattleTestSupport.Replaced(rules, "  - type: XB_STORES\n", "  - type: XB_STORES\n    crafts: 1\n"),
+            adjustBase: static owner => owner with
+            {
+                Crafts = [.. owner.Crafts.Take(1).Select(static craft => craft with { Logistics = craft.Logistics! with { Items = new Dictionary<string, int> { ["BULKY"] = 2 } } })],
+                Soldiers = [.. owner.Soldiers.Select(static soldier => soldier with { Personal = soldier.Personal! with { CraftType = "", CraftId = 0 } })],
+                Items = new Dictionary<string, int>(owner.Items) { ["BULKY"] = int.MaxValue - 1 },
+            });
+        Assert.Single(Assert.Single(campaign.Capture().Bases).Crafts);
+        battle.BaseModules[2][1] = battle.BaseModules[2][1] with { Remaining = 0 };
+        Assert.Null(BattleDebriefing.Refusal(campaign, battle));
+        BattleDebriefing.PrepareToUnits(campaign, battle);
+        var owner = Assert.Single(campaign.Capture().Bases);
+        Assert.Equal((0, int.MaxValue), (owner.Crafts.Count, owner.Items["BULKY"]));
     }
 
     [Fact]

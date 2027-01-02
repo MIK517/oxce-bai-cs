@@ -29,6 +29,9 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             Assert.False(mission.Interrupted);
             var ufo = Assert.Single(after.World.Ufos);
             Assert.Equal(2200, ufo.Speed);
+            // Only a load repairs: the copies of the next ticks gave the mission the first race and interrupted it (S19, findings R3-1 and R4-1).
+            AdvanceUnblocked(campaign, 130);
+            Assert.Equal((race, false), (campaign.Capture().World.Missions[0].Race, campaign.Capture().World.Missions[0].Interrupted));
             var loaded = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(after), content, 19,
                 "generated-empty-race.sav").Campaign;
             var repaired = Assert.Single(loaded.Capture().World.Missions);
@@ -45,7 +48,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     [Fact]
     public void DuplicateTargetBaseRegionsReserveOneBirthWithoutChangingNativeChoice()
     {
-        // Records every random draw, also in a staging verification run (ADR 0035).
+        // Records every random draw of a tick that is checked and run on the campaign itself, also in the staged mode (ADR 0058).
         CampaignState.StageEveryTick = false;
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-generation");
         var content = GeneratedVariantContent("{0: {RACE_A: 1}}", targetOdds: 100);
@@ -95,37 +98,8 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         var limited = VariantSnapshot(content, hunting: false);
         limited = limited with
         { Regions = [limited.Regions[0] with { ActivityAlien = [int.MaxValue - 5] }, .. limited.Regions.Skip(1)] };
-        AssertTimeBlocked(CampaignState.Restore(limited, content, new SplitMix64RandomSource(19)),
-            "UFO alien activity exceeds the supported range.");
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void GeneratedMissionsReserveFollowingSavedHunterMissionLookupsBeforeMutation(bool born)
-    {
-        TestFixtures.LoadVerifiedManifest("strategic-hunting");
-        var content = GeneratedVariantContent("{0: {RACE_A: 1}}");
-        var initial = VariantSnapshot(content, hunting: false);
-        var owner = initial.Bases[0];
-        initial = initial with
-        {
-            Bases = [owner with { Crafts = [], Soldiers = [] }],
-            World = new()
-            {
-                AlienBases = [.. Enumerable.Range(2, 750).Select(id => new AlienBaseSnapshot(id, "VARIANT_BASE", "RACE_A", 0.2, 0.1))],
-                Missions = [new(7, born ? "VARIANT_HUNTER_BIRTH" : "VARIANT_MISSION", "REGION", "RACE_A", born ? 0 : 1, 0, 0, born ? 0 : 1400, -1)],
-                Ufos = born ? [] : [.. Enumerable.Range(1, 1400).Select(id => new UfoSnapshot(id, "UFO_SCOUT", 7, "TRAJ_SPAWN_FIXED",
-                    0, 0, 0, UfoStatus.Flying, WorldAltitudes.High)
-                {
-                    HunterKiller = true,
-                    Destination = WorldTargetReference.ForWaypoint(0, new(1, 0.6)),
-                })],
-            },
-        };
-        initial = initial.WithNextId("STR_UFO_UNIQUE", born ? 1 : 1401).WithNextId("ALIEN_MISSIONS", 8);
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(19)),
-            "UFO retargeting with generated missions exceeds the supported work limit.");
+        AssertTimeRefusedByItsDraws(content, limited, "UFO alien activity exceeds the supported range.",
+            static after => after.World.Ufos.Count == 1);
     }
 
     [Theory]
@@ -161,8 +135,9 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         var limited = VariantSnapshot(content, hunting);
         limited = limited with
         { Regions = [limited.Regions[0] with { ActivityAlien = [int.MaxValue - maximum + 1] }, .. limited.Regions.Skip(1)] };
-        AssertTimeBlocked(CampaignState.Restore(limited, content, new SplitMix64RandomSource(19)),
-            "UFO alien activity exceeds the supported range.");
+        // With alternatives a chain of one UFO stays within the range, so only the draws that take two are refused.
+        if (hunting) AssertTimeRefused(CampaignState.Restore(limited, content, new SplitMix64RandomSource(19)), StrategicLimitReasons.UfoAlienActivityRange);
+        else AssertTimeRefusedByItsDraws(content, limited, StrategicLimitReasons.UfoAlienActivityRange, after => after.World.Ufos.Count == 1);
     }
 
     private static RuntimeContent GeneratedVariantContent(string races, int targetOdds = 0, bool hunting = false,

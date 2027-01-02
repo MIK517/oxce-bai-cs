@@ -17,7 +17,8 @@ public sealed class StrategicWorldProductionSiteScoreTests
         var content = StrategicWorldDailyResearchProductionScoreTests.Content(mode, false, withSite: true);
         var initial = StrategicWorldDailyResearchProductionScoreTests.Snapshot(content, 17, mode);
         initial = initial with { World = initial.World with { MissionSites = StrategicWorldSiteResearchTests.Snapshot(content).World.MissionSites } };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), "Mission research score exceeds the supported range.");
+        AssertTimeRefusedByItsDraws(content, initial, "Mission research score exceeds the supported range.",
+            static after => after.CompletedResearch.Contains("SITE"));
     }
 
     [Theory]
@@ -48,30 +49,6 @@ public sealed class StrategicWorldProductionSiteScoreTests
             campaign = ReloadRepeatedly(content, campaign, seed, "production-site-score.sav", 3, after);
         }
         Assert.Equal(2, seen.Count);
-    }
-
-    [Fact]
-    public void ProductionScoreIntervalsIncludeStoppedProjectsAndShareTheWorkBudget()
-    {
-        TestFixtures.LoadVerifiedManifest("strategic-hunting");
-        var content = StrategicWorldDailyResearchProductionScoreTests.Content(0, false, uncertainOffset: true);
-        var initial = StrategicWorldDailyResearchProductionScoreTests.Snapshot(content, 17, 0);
-        initial = initial with
-        {
-            Bases = [initial.Bases[0] with
-            { Productions = [new("UNCERTAIN_OFFSET", 4, 0, 4, false, false, false, new Dictionary<string, int>()), new("SCORE_OUTPUT", 6, 0, 6, false, false, false, new Dictionary<string, int>())] }],
-        };
-        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        long work = 0;
-        Assert.Null(campaign.ProductionPreflight.ScoreBounds(CampaignTimeTrigger.OneDay, ref work, out var minimum, out var maximum));
-        Assert.Equal(-4, minimum);
-        Assert.Equal(6, maximum);
-        Assert.InRange(work, 1, 1_000_000);
-        Assert.Equivalent(initial, campaign.Capture(), strict: true);
-        work = 999_999;
-        Assert.Equal("Production staffing exceeds the supported work limit.",
-            campaign.ProductionPreflight.ScoreBounds(CampaignTimeTrigger.OneDay, ref work, out _, out _));
-        Assert.Equivalent(initial, campaign.Capture(), strict: true);
     }
 
     [Fact]

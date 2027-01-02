@@ -52,7 +52,7 @@ internal static class WorldInfiltration
         if (areas.Count == 0) throw new InvalidDataException("Infiltration country has no spawn areas.");
         var selected = deployment();
         var wantsFake = RandomChance.Percent(random, fakeChance(selected));
-        for (var attempt = 1; attempt <= 100; attempt++)
+        for (var attempt = 1; ; attempt++)
         {
             var area = areas[random.NextInclusive(0, areas.Count - 1)];
             var minimum = area.LongitudeMinimum;
@@ -70,6 +70,5 @@ internal static class WorldInfiltration
             if (insideLand(point) && insideCountry(point) && insideFakeWater(point) == wantsFake)
                 return new(point, selected);
         }
-        throw new InvalidOperationException("Infiltration country search exceeded its finite bound.");
     }
 }

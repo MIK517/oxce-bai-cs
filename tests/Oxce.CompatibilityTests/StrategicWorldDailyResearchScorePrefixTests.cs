@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Rulesets.Content;
@@ -17,22 +16,6 @@ public sealed class StrategicWorldDailyResearchScorePrefixTests
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         var content = Content(mode);
-        var projection = CampaignState.Restore(StrategicWorldDailyResearchQuantityTests.Snapshot(content, 1, false), content, new SplitMix64RandomSource(1));
-        long work = 0;
-        Assert.True(projection.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out var forecast));
-        var rows = TestFixtures.Rows(oracle.RootElement, "researchDailyScorePrefixRows").Where(row => row[0].GetInt32() == mode).ToArray();
-        var actualPrefixes = forecast.DiscoveryAlternatives.Select(branch => new long[]
-        {
-            mode, branch.CompletedResearch!.Contains("EQUIV_A") ? 0 : 1,
-            branch.MinimumScorePrefix!.Value, branch.MaximumScorePrefix!.Value, branch.ScoreChange!.Value,
-        }).OrderBy(row => row[1]);
-        TestFixtures.AssertJsonEqual(rows.Select(row => new long[]
-        {
-            row[0].GetInt64(), row[1].GetInt64(), row[2].GetInt64(), row[3].GetInt64(), row[4].GetInt64(),
-        }), JsonSerializer.SerializeToUtf8Bytes(actualPrefixes));
-        Assert.Equal(rows.Min(row => row[2].GetInt64()), forecast.MinimumScorePrefix);
-        Assert.Equal(rows.Max(row => row[3].GetInt64()), forecast.MaximumScorePrefix);
-        Assert.InRange(work, 1, 1_000_000);
         HashSet<int> seen = [];
         for (ulong seed = 1; seed <= 12; seed++)
         {
@@ -53,22 +36,19 @@ public sealed class StrategicWorldDailyResearchScorePrefixTests
             var control = CampaignState.Restore(after, content, new SplitMix64RandomSource(seed));
             campaign = ReloadRepeatedly(content, campaign, seed, "daily-score-prefix.sav", 3, after);
             AssertContinuesLike(control, campaign, 1);
+            // The native extremes of the month's score on the way: a start from which they fit plays, one further does not.
+            var (lowest, highest) = (expected[2].GetInt64(), expected[3].GetInt64());
+            if (lowest < 0) AssertBoundary(initial, (int)(int.MinValue - lowest), -1);
+            if (highest > 0) AssertBoundary(initial, (int)(int.MaxValue - highest), 1);
         }
         Assert.Equal(2, seen.Count);
-    }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    public void UnsafeFinalOrIntermediateDailyScoresRemainAtomic(int mode)
-    {
-        TestFixtures.LoadVerifiedManifest("strategic-hunting");
-        var content = Content(mode);
-        foreach (var score in new[] { mode == 0 ? int.MinValue + 1 : int.MaxValue - 1, mode == 0 ? int.MaxValue - 1 : int.MinValue + 1 })
+        void AssertBoundary(CampaignSnapshot initial, int score, int further)
         {
-            var initial = StrategicWorldDailyResearchQuantityTests.Snapshot(content, 17, false) with { ResearchScores = [score] };
-            AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-                "Research and production scores exceed the supported range.");
+            AdvanceUnblocked(At(score), 1);
+            AssertTimeRefused(At(score + further), OutOfRange("the day's tick"));
+
+            CampaignState At(int start) => CampaignState.Restore(initial with { ResearchScores = [start] }, content, new SplitMix64RandomSource(initial.RandomState));
         }
     }
 

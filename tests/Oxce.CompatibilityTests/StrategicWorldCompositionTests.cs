@@ -12,28 +12,6 @@ namespace Oxce.CompatibilityTests;
 public sealed class StrategicWorldCompositionTests
 {
     [Fact]
-    public void DependentEventEligibilityCoversCapturedResearchAndMissionEffects()
-    {
-        using var oracle = TestFixtures.ReadVerifiedExpected("strategic-world-composition");
-        foreach (var row in TestFixtures.Rows(oracle.RootElement, "rows"))
-        {
-            if (row.GetProperty("failed").GetBoolean()) continue;
-            var month = row.GetProperty("month").GetInt32();
-            var zero = row.GetProperty("case").GetString() == "zero-odds";
-            var context = new WorldScriptContext(month, 0, 0, 1000, false,
-                new HashSet<string>(), new HashSet<string>(), new HashSet<string>(),
-                new HashSet<string>(), new HashSet<string>(), new HashSet<string>(),
-                new HashSet<string>(), new Dictionary<string, int>(), new Dictionary<string, int>());
-            var criteria = new RuntimeScriptCriteria(0, -1, 100, 0, 4,
-                int.MinValue, int.MaxValue, long.MinValue, long.MaxValue, "RUN", "", 2, -1,
-                [new(new("R3", null), true)], [], [], [], [], [], []);
-            var possible = WorldScriptEligibility.MayMatch(criteria, context,
-                new HashSet<string>(zero ? [] : ["R1", "R2", "R3"], StringComparer.Ordinal),
-                new Dictionary<string, long> { ["RUN"] = zero ? 0 : 2 }, new Dictionary<string, long>());
-            Assert.Equal(row.GetProperty("events").GetInt32() != 0, possible);
-        }
-    }
-    [Fact]
     public void ComposedSchedulingMatchesReferenceDependenciesAndPersists()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-world-composition");
@@ -86,11 +64,11 @@ public sealed class StrategicWorldCompositionTests
     }
 
     [Fact]
-    public void FinalBasePhaseIsPreflightedBeforeResearchOrEventsAndSkippedAtMonthZero()
+    public void ARefusalOfTheFinalBasePhaseTakesBackTheWholeMonthAndMonthZeroSkipsThePhase()
     {
         var content = StrategicReadinessTestContent.Load(
             ["strategic-world.rul", "strategic-world-composition.rul"], "events: [{name: E, timer: 60}]\nalienDeployments: [{type: BAD_MONTHLY, markerName: BAD_MONTHLY, alienBase: true, alienBaseUpgrades: {99: {BAD_MONTHLY: 1}}}]");
-        var snapshot = CreateSnapshot(content, "Final base phase preflight") with { MonthsPassed = 1, RandomState = 17 };
+        var snapshot = CreateSnapshot(content, "Final base phase") with { MonthsPassed = 1, RandomState = 17 };
         snapshot = snapshot with
         {
             World = snapshot.World with
@@ -115,7 +93,7 @@ public sealed class StrategicWorldCompositionTests
         var snapshot = CreateSnapshot(content, "Guarded month composition") with
         { Time = new CampaignTime(1, 31, 1, 1999, 23, 59, 55), RandomState = 17 };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        // Branch 6 S3: the month tick runs, staged on a shadow copy, and its report then holds the clock.
+        // Branch 6 S3: the month tick runs, on a shadow copy that the campaign adopts, and its report then holds the clock.
         var result = campaign.Execute(new AdvanceCampaignTime(2));
         Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
         Assert.Single(result.Events.OfType<MonthlyReportReady>());
@@ -129,7 +107,7 @@ public sealed class StrategicWorldCompositionTests
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-world-composition");
         var row = TestFixtures.Rows(oracle.RootElement, "rows").Single(entry => entry.GetProperty("case").GetString() == "initial");
         var content = StrategicReadinessTestContent.Load(
-            ["strategic-world.rul", "strategic-world-composition.rul"], "events: [{name: E, timer: 60}]");
+            ["strategic-world.rul", "strategic-world-composition.rul"], "events: [{name: E, timer: 60}]\nfacilities: [{type: STORES, monthlyCost: 30}]");
         var snapshot = CreateSnapshot(content, "Initial world entry") with
         { MonthsPassed = -1, DaysPassed = 0, RandomState = 17, Funds = [1000], ResearchScores = [0] };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
@@ -141,7 +119,9 @@ public sealed class StrategicWorldCompositionTests
         Assert.Equal(row.GetProperty("runs").GetInt32(), after.World.Strategy.MissionRuns.Single(pair => pair.Key == "RUN").Value);
         Assert.Equal(row.GetProperty("events").GetInt32(), after.World.Events.Count);
         Assert.Equal(snapshot.Funds[^1] - (maintenance.Total - maintenance.Personnel), after.Funds[^1]);
-        Assert.Equal(snapshot.Expenditures, after.Expenditures); // setFunds, not an expenditure.
+        // SavedGame::setFunds counts what is paid as an expenditure.
+        Assert.Equal(snapshot.Expenditures[^1] + maintenance.Total - maintenance.Personnel, after.Expenditures[^1]);
+        Assert.Equal(snapshot.Incomes, after.Incomes);
         Assert.Equal(snapshot.Time, after.Time);
         campaign = Reload(content, campaign, 17, "initial-world-entry.sav");
         Assert.Empty(campaign.Execute(new EnterCampaignWorld()).Events);
@@ -159,7 +139,21 @@ public sealed class StrategicWorldCompositionTests
         var snapshot = CreateSnapshot(content, "Initial entry preflight") with
         { MonthsPassed = -1, RandomState = 17, DaysPassed = accountingFailure ? int.MaxValue : 0 };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new EnterCampaignWorld()).Events));
+        var reason = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new EnterCampaignWorld()).Events)).Reason;
+        if (accountingFailure) Assert.Equal("A number computed in the start of the first month exceeds the supported range.", reason);
+        Assert.Equivalent(snapshot, campaign.Capture(), strict: true);
+    }
+
+    [Fact]
+    public void AnOverflowOfTheMonthsAccountsRefusesTheSchedulingCommandWithASentenceOfThePort()
+    {
+        var content = StrategicReadinessTestContent.Load(
+            ["strategic-world.rul", "strategic-world-composition.rul"], extraRules: "events: [{name: E, timer: 60}]");
+        // After the first month 400 is added to the score.
+        var snapshot = CreateSnapshot(content, "Scheduling overflow") with { MonthsPassed = 2, RandomState = 17, ResearchScores = [int.MaxValue] };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
+        Assert.Equal("A number computed in the month's scheduling exceeds the supported range.",
+            Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleWorldScripts()).Events)).Reason);
         Assert.Equivalent(snapshot, campaign.Capture(), strict: true);
     }
 

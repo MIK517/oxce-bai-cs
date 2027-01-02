@@ -18,7 +18,7 @@ internal static class WorldOperationBaseSpawn
     {
         _ = WorldGeometry.MissionAreas(region, zone);
         var wantsFakeWater = RandomChance.Percent(random, fakeWaterChance);
-        for (var attempt = 1; attempt <= 100; attempt++)
+        for (var attempt = 1; ; attempt++)
         {
             var point = WorldGeometry.RandomPoint(region, zone, -1, random);
             // The final attempt bypasses validity tests and is classified as
@@ -27,6 +27,5 @@ internal static class WorldOperationBaseSpawn
             if (insideLand(point) && WorldGeometry.InsideRegion(region, point, ignoreTechnicalRegion: true) &&
                 insideFakeWater(point) == wantsFakeWater) return point;
         }
-        throw new InvalidOperationException("Operation-base search exceeded its finite bound.");
     }
 }

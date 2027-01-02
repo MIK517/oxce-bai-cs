@@ -4,6 +4,7 @@ using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Mods.Rulesets.Content;
+using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
@@ -88,6 +89,11 @@ public sealed class StrategicEventPayloadTests
             everyItemList: [STR_RIFLE, STR_BOGUS]
             spawnedPersons: 2
             spawnedPersonType: STR_NOBODY
+          - name: STR_ODD_ITEMS
+            everyMultiItemList: {STR_GRENADE: 0, STR_RIFLE: -5, STR_ELERIUM_115: -10, STR_MEDI_KIT: 2}
+          - name: STR_ODD_THEFT
+            invert: true
+            everyMultiItemList: {STR_RIFLE: 0, STR_ELERIUM_115: -4}
           - name: STR_THEFT
             invert: true
             everyMultiItemList: {STR_RIFLE: 7, STR_ELERIUM_115: 50, STR_GRENADE: 1}
@@ -209,6 +215,9 @@ public sealed class StrategicEventPayloadTests
             (after.Regions[0].ActivityXcom[^1], after.Regions[1].ActivityXcom[^1]));
         Assert.Equal(expected.GetProperty("researchScore").GetInt32(), after.ResearchScores[^1]);
         Assert.Equal(expected.GetProperty("funds").GetInt64(), after.Funds[^1]);
+        // SavedGame::setFunds counts the change as the month's income or expenditure.
+        var change = after.Funds[^1] - 100_000;
+        Assert.Equal((Math.Max(0, change), Math.Max(0, -change)), (after.Incomes[^1], after.Expenditures[^1]));
         var stores = expected.GetProperty("stores").EnumerateArray().ToArray();
         for (var index = 0; index < 2; index++)
             Assert.Equal(Map(stores[index]), Items(after.Bases[index].Items));
@@ -285,6 +294,61 @@ public sealed class StrategicEventPayloadTests
         var before = campaign.Capture();
         AssertTimeBlocked(campaign, "Strategic event item 'STR_BOGUS' is not defined.");
         Assert.Equivalent(before, campaign.Capture(), strict: true);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnItemOfZeroOrLessIsPlayedAndTimeGoesOn(bool instant)
+    {
+        // ItemContainer::addItem adds any number: one of 0 adds nothing, a negative one can leave a stock below 0. The stores kept an
+        // entry of 0 or less, which the next copy refused, and the campaign stopped (Phase 8 branch 6 S19, finding R8-3). Rosigma
+        // has such an event (STR_SHOTGUN_SHELLS_MC: 0).
+        var (campaign, window, _) = Pop(World("STR_ODD_ITEMS", instant), []);
+        campaign.Execute(new AcknowledgeCampaignEvent());
+        if (instant)
+            Assert.Equal([new("STR_ELERIUM_115", -10), new("STR_GRENADE", 0), new("STR_MEDI_KIT", 2), new("STR_RIFLE", -5)], window.Items);
+        else
+        {
+            Assert.Equal([-10, 0, 2, -5], campaign.Capture().Bases[0].Transfers.Select(static transfer => transfer.Quantity));
+            campaign = Reload(Content.Value, campaign, 5, "odd-items-on-their-way.sav");
+            AdvanceUnblocked(campaign, 359);
+            Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<SuppliesArrived>());
+        }
+        var expected = new Dictionary<string, int> { ["STR_RIFLE"] = -2, ["STR_MEDI_KIT"] = 2 };
+        Assert.Equal(expected, campaign.Capture().Bases[0].Items.ToDictionary());
+        AdvanceUnblocked(campaign, 130);
+        campaign = Reload(Content.Value, campaign, 5, "odd-items.sav");
+        Assert.Equal(expected, campaign.Capture().Bases[0].Items.ToDictionary());
+        // What is not there is neither sold nor moved.
+        var quote = Assert.IsType<LogisticsQuoted>(Assert.Single(campaign.Execute(new PrepareLogisticsQuote(campaign.Capture().Bases[0].Id, LogisticsOperation.Sell)).Events)).Quote;
+        Assert.Equal(["STR_MEDI_KIT"], quote.Rows.Where(static row => row.Kind == CampaignTransferKind.Item).Select(static row => row.RuleId));
+        AdvanceUnblocked(campaign, 130);
+    }
+
+    [Fact]
+    public void AnInvertedEventOfZeroOrLessGivesWhatItWouldTake()
+    {
+        var snapshot = World("STR_ODD_THEFT");
+        var (campaign, window, _) = Pop(snapshot, []);
+        // GeoscapeEventState takes the smaller of the stock and the number, and removeItem(-4) adds 4: nothing is left to take elsewhere.
+        Assert.Equal(10, snapshot.Bases[0].Items["STR_ELERIUM_115"]);
+        Assert.Equal(14, campaign.Capture().Bases[0].Items["STR_ELERIUM_115"]);
+        Assert.Equal([new("STR_ELERIUM_115", 4), new("STR_RIFLE", 0)], window.Items);
+        campaign.Execute(new AcknowledgeCampaignEvent());
+        AdvanceUnblocked(campaign, 130);
+        Assert.Equal(snapshot.Bases[1].Items.ToDictionary(), campaign.Capture().Bases[1].Items.ToDictionary());
+        Reload(Content.Value, campaign, 5, "odd-theft.sav");
+    }
+
+    [Fact]
+    public void ALoadPassesOverAnEntryOfZero()
+    {
+        var snapshot = World("STR_PLAIN");
+        var owner = snapshot.Bases[0];
+        var text = OxceSaveAdapter.EmitNewCampaign(snapshot with { Bases = [owner with { Items = new Dictionary<string, int> { ["STR_RIFLE"] = 0, ["STR_MEDI_KIT"] = -3 } }, snapshot.Bases[1]] });
+        var campaign = TestFixtures.LoadLogisticsSave(text, Content.Value, seed: 5, name: "zero-entry.sav").Campaign;
+        Assert.Equal(new Dictionary<string, int> { ["STR_MEDI_KIT"] = -3 }, campaign.Capture().Bases[0].Items.ToDictionary());
     }
 
     [Fact]
@@ -437,6 +501,26 @@ public sealed class StrategicEventPayloadTests
         AssertTimeBlocked(campaign, CampaignState.EventWindowOpen);
         Assert.IsType<CampaignEventAcknowledged>(Assert.Single(campaign.Execute(new AcknowledgeCampaignEvent()).Events));
         AdvanceUnblocked(campaign, 1);
+    }
+
+    [Fact]
+    public void APromotedMonthTickHandsItsReportAndEventWindowOverLikeTheControls()
+    {
+        // Phase 8 branch 6 S1: both windows are state that no snapshot holds, opened on the shadow and answered on the campaign.
+        var snapshot = World("STR_FUNDS") with { Time = new(1, 31, 1, 1999, 23, 59, 55) };
+        var campaign = CampaignState.Restore(snapshot, Content.Value, new SplitMix64RandomSource(5));
+        var control = CampaignState.Restore(snapshot, Content.Value, new SplitMix64RandomSource(5));
+        var expected = Direct(() => AssertEventTickRuns(control));
+        var promoted = CampaignState.PromotedTicks;
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        Assert.Equal(Described(expected), Described(events));
+        Assert.NotNull(campaign.GetQuery<ICampaignMonthlyReportQuery>()!.QueryMonthlyReport());
+        Assert.Single(campaign.GetQuery<ICampaignEventWindowQuery>()!.QueryEventWindows());
+        foreach (var answer in new ICampaignCommand[] { new AdvanceCampaignTime(1), new AcknowledgeMonthlyReport(), new AdvanceCampaignTime(1), new AcknowledgeCampaignEvent(), new AdvanceCampaignTime(1) })
+            Assert.Equal(Described(control.Execute(answer).Events), Described(campaign.Execute(answer).Events));
+        AssertSameState(control.Capture(), campaign.Capture());
     }
 
     [Fact]

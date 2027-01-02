@@ -28,12 +28,17 @@ public sealed partial class CampaignState : IContainmentQuery
         registry.Query<IContainmentQuery>(new ContainmentQuery(this));
         registry.Command<ManageContainment>(ManageContainmentCommand);
         registry.Command<CleanupPrisons>(CleanupPrisonsCommand);
-        registry.Preflight(CampaignPreflightOrder.ContainmentDecision, "containment decision", (_, _) => _containmentDecisions.Count != 0 ? ContainmentReasons.Pending.Text : null);
+        registry.Preflight(CampaignPreflightOrder.ContainmentDecision, "containment decision", _ => _containmentDecisions.Count != 0 ? ContainmentReasons.Pending.Text : null);
         registry.SaveGate(() => _containmentDecisions.Count != 0 ? ContainmentReasons.Pending.Text : null);
         registry.Transient("containment decisions", this, static (source, shadow) =>
         {
-            shadow._containmentDecisions.Clear();
-            shadow._containmentDecisions.AddRange(source._containmentDecisions);
+            Replace(shadow._containmentDecisions, source._containmentDecisions);
+            shadow._nextContainmentDecision = source._nextContainmentDecision;
+        });
+        registry.Adopt("containment decisions", this, static (shadow, campaign) =>
+        {
+            Replace(campaign._containmentDecisions, shadow._containmentDecisions);
+            campaign._nextContainmentDecision = shadow._nextContainmentDecision;
         });
     }
 
@@ -48,8 +53,8 @@ public sealed partial class CampaignState : IContainmentQuery
     }
 
     /// <summary><c>Base::getUsedContainment</c> with <c>onlyExternal</c>: the aliens in transfer and the interrogations, not the stores'.</summary>
-    private int ExternalContainment(BaseState owner, int prisonType) =>
-        owner.Transfers.Where(transfer => IsPrisonerTransfer(transfer, prisonType)).Sum(transfer => transfer.Quantity) + owner.Research.Count(project => HeldAlien(project, prisonType) is not null);
+    private long ExternalContainment(BaseState owner, int prisonType) =>
+        owner.Transfers.Where(transfer => IsPrisonerTransfer(transfer, prisonType)).Sum(transfer => (long)transfer.Quantity) + owner.Research.Count(project => HeldAlien(project, prisonType) is not null);
 
     /// <summary>Whether the transfer is an undelivered live alien item of the prison type.</summary>
     private bool IsPrisonerTransfer(TransferSnapshot transfer, int prisonType) =>
@@ -121,7 +126,7 @@ public sealed partial class CampaignState : IContainmentQuery
         }
         rows.AddRange(research.Select(static name => new ContainmentAlienRow(name, 0, 1, null)));
         var overcrowded = ContainmentOvercrowded(owner, type);
-        return new ContainmentDecisionView(decision.Id, owner.Id, owner.Name, type, AvailableContainment(owner, type), UsedContainment(owner, type), overcrowded, overcrowded,
+        return new ContainmentDecisionView(decision.Id, owner.Id, owner.Name, type, Shown(AvailableContainment(owner, type)), Shown(UsedContainment(owner, type)), overcrowded, overcrowded,
             CleanupShown(owner, type), KillAllowed: !(Options.CanSellLiveAliens && !Options.RetainCorpses), SellAllowed: Options.CanSellLiveAliens, rows);
     }
 

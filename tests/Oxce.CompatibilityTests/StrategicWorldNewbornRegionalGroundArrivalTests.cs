@@ -139,7 +139,7 @@ public sealed class StrategicWorldNewbornRegionalGroundArrivalTests
         Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
         if (generation is 1 or 3)
             AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_LANDING_SITE", int.MaxValue - 2), content,
-                new SplitMix64RandomSource(17)), "UFO landing marker IDs are exhausted or collide with a saved UFO.");
+                new SplitMix64RandomSource(17)), OutOfRange("the day's tick"));
     }
 
     [Fact]

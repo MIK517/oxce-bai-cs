@@ -29,23 +29,19 @@ public sealed class StrategicWorldSpawnPathTests
             AssertSpawn(content, row);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void GroundedSpawnsReserveLandingMarkersAndDoubleActivityBeforeMutation(bool markerLimit)
+    [Fact]
+    public void AGroundedSpawnWhoseSecondScorePassesTheRangeIsRefused()
     {
         var content = Load();
         var initial = CreateSnapshot(content, "Grounded spawn limits");
         var snapshot = initial with
         {
             Time = new CampaignTime(1, 1, 1, 1999, 1, 29, 55),
-            Regions = [initial.Regions[0] with { ActivityAlien = [markerLimit ? 0 : int.MaxValue - 3] }],
+            Regions = [initial.Regions[0] with { ActivityAlien = [int.MaxValue - 3] }],
             World = initial.World with { Missions = [new AlienMissionSnapshot(4, "SPAWN_PATH_0_1_0", "REGION", "RACE_A", 0, 0, 0, 0, -1)] },
         };
-        if (markerLimit) snapshot = snapshot.WithNextId("STR_LANDING_SITE", int.MaxValue);
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        AssertTimeBlocked(campaign, markerLimit ? "UFO landing marker IDs are exhausted or collide with a saved UFO." :
-            "UFO alien activity exceeds the supported range.");
+        AssertTimeBlocked(campaign, "UFO alien activity exceeds the supported range.");
     }
 
     [Theory]

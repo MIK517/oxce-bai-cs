@@ -122,14 +122,6 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         return null;
     }
 
-    /// <summary>The preflight of a base assault arrival: only outcomes the port can apply may run.</summary>
-    private string? BaseAssaultReason(string ufoRuleId, RuntimeAlienMissionRule rule, WorldPosition arrival)
-    {
-        if (BaseAt(arrival) is not { } owner) return null;
-        if (BaseDefenseSetup.For(owner, campaign.Content.RuntimeRules).Defenses.Count != 0 && !rule.IgnoreBaseDefenses) return null;
-        return BaseDefenseOutcomeReason(owner, ufoRuleId);
-    }
-
     // The checks of handleBaseDefense's missile damage: any craft in the base's hangars may be destroyed, and
     // the base's hunters return to their waypoints (SavedGame::stopHuntingXcomCrafts).
     private string? BaseDefenseOutcomeReason(CampaignState.BaseState owner, string ufoRuleId)
@@ -139,14 +131,19 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         var crafts = owner.Crafts.Where(static craft => craft.Logistics.Status != "STR_OUT")
             .Select(craft => (rules.Crafts.GetExternalId(craft.Rule), craft.Id)).ToArray();
         if (((ICampaignCraftRemoval)this).PlanReason(crafts) is { } removal) return removal;
+        return HasHunterWithoutWaypoint(owner) ? HuntStateReason : null;
+    }
+
+    // SavedGame::stopHuntingXcomCraft throws for such a hunter, whatever its state.
+    private bool HasHunterWithoutWaypoint(CampaignState.BaseState owner)
+    {
         foreach (var craft in owner.Crafts)
         {
-            var type = rules.Crafts.GetExternalId(craft.Rule);
+            var type = campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule);
             foreach (var ufo in _ufos)
-                if (ufo.Destination is { Kind: WorldTargetKind.Craft } target && target.TypeId == type && target.Id == craft.Id &&
-                    ufo.OriginalWaypoint is not { IsNormalized: true }) return HuntStateReason;
+                if (FollowsCraft(ufo.Destination, type, craft.Id) && ufo.OriginalWaypoint is not { IsNormalized: true }) return true;
         }
-        return null;
+        return false;
     }
 
     /// <summary>
@@ -181,7 +178,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
             var ammoHandle = rules.Items.GetRequired(ammo);
             var stock = owner.Items.GetValueOrDefault(ammoHandle) - taken.GetValueOrDefault(ammoHandle);
             var added = Math.Min(quantity, stock / perVehicle);
-            if (added == 0) continue;
+            if (added <= 0) continue;
             vehicles.AddRange(Enumerable.Repeat(item.Id, added));
             taken[handle] = added;
             taken[ammoHandle] = taken.GetValueOrDefault(ammoHandle) + added * perVehicle;
@@ -189,11 +186,14 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         return (vehicles, taken);
     }
 
+    /// <summary>Whether this tick's check of the ending finds the campaign lost, as no base is left.</summary>
+    private bool LosesLastBase => campaign.Ending == 0 && campaign.BaseStates.Count == 0 && campaign.MonthsPassed >= 0;
+
     // GeoscapeState::time5Seconds: game over when no base is left (D5: the reference rule).
     private void CheckCampaignEnding(CampaignState.TimeEffects effects)
     {
         // Game over when no base is left; then this tick's ending, if any, is reported once (time5Seconds).
-        if (campaign.Ending == 0 && campaign.BaseStates.Count == 0 && campaign.MonthsPassed >= 0) campaign.EndInTick(2);
+        if (LosesLastBase) campaign.EndInTick(2);
         campaign.ReportTickEnding(effects);
     }
 
@@ -209,7 +209,10 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         var region = rules.Regions.GetRequiredValue(mission.RegionId);
         var ufoRule = rules.Ufos.GetRequiredValue(ufo.RuleId);
         var missionRule = MissionRule(mission);
-        var wave = missionRule.Waves[MissionWaveIndex(ufo, mission, missionRule)];
+        // The reference reads past its list of waves here.
+        var waveIndex = MissionWaveIndex(ufo, mission, missionRule);
+        if ((uint)waveIndex >= (uint)missionRule.Waves.Count) throw new UnsupportedTickException(UfoWaypointArrivalReason);
+        var wave = missionRule.Waves[waveIndex];
         // getWaypoint's random choices happen before the assault branch ignores them.
         _ = OrdinaryWaypoint(mission, trajectory, nextWaypoint, region, ufoRule, wave);
         if (campaign.Options.AggressiveRetaliation && missionRule.Objective == RuntimeMissionObjective.Retaliation &&
@@ -226,13 +229,15 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         var owner = BaseAt(position);
         // setDestination recalculates the speed vector and direction: towards the new waypoint, which a UFO
         // whose base is gone keeps, or none at all for the base it is standing on.
-        var next = WorldPosition.Create(waypoint.Longitude, waypoint.Latitude);
+        var next = owner is null ? NormalizeWaypoint(waypoint) : default;
         var vector = owner is null ? WorldGeometry.SpeedVector(position, next, ufo.SpeedRadian) : (Longitude: 0.0, Latitude: 0.0);
         var arrived = ufo with
         {
             TrajectoryPoint = nextWaypoint,
+            Hunting = false,
             Longitude = position.Longitude,
             Latitude = position.Latitude,
+            RawPoint = null,
             Altitude = WorldAltitudes.All[trajectory.Altitude(nextWaypoint)],
             Detected = false,
             Status = owner is null ? UfoStatus.Destroyed : ufo.Status,
@@ -243,12 +248,14 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
             SpeedLatitude = vector.Latitude,
             Direction = WorldAltitudes.Direction(vector.Longitude, vector.Latitude),
         };
-        // UfoLostState for a contact that disappeared from its followers' screens.
-        if (ufo.Detected && HasArrivalContactFollowers(ufo))
+        // UfoLostState for a contact that disappeared from its followers' screens; time5Seconds tells none of an assault that has landed.
+        if (owner is null && ufo.Detected && HasArrivalContactFollowers(ufo))
             effects.Notify(new UfoContactLost(ufo.UniqueId) { MarkerId = ufo.Id });
         _ufos[index] = arrived;
         // Only spawn mission if the base is still there.
         if (owner is null) return;
+        // Asked before the window opens, as ResolveBaseDefense runs on the campaign itself.
+        if (!HasUfoStatistics(ufo)) throw new UnsupportedTickException(UfoStatisticsReason);
 
         var missionIndex = _missions.FindIndex(candidate => candidate.Id == mission.Id);
         var countdown = WorldTrajectory.ShotDownDelay(campaign.Random);
@@ -265,6 +272,8 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
             effects.Notify(new BaseDefenseStarted(owner.Id, ufo.UniqueId, instaHyper));
             return;
         }
+        // What ResolveBaseDefense asks by BaseDefenseOutcomeReason; the followers of a craft that is destroyed are checked as they turn home.
+        if (ufoRule.MissilePower > 0 && HasHunterWithoutWaypoint(owner)) throw new UnsupportedTickException(HuntStateReason);
         if (HandleBaseDefense(owner, index) is { } request) effects.Notify(new DeploymentRequested(request));
         else if (TakeBaseOutcome() is { } outcome) effects.Notify(outcome);
     }
@@ -328,9 +337,18 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
 
         // The rounds' effects: ammunition, stores and the UFO.
         foreach (var defense in defenses)
-            owner.Facilities[defense.FacilityIndex] = owner.Facilities[defense.FacilityIndex] with { Ammo = defense.Ammo };
+        {
+            var facility = owner.Facilities[defense.FacilityIndex];
+            // BaseDefenseState calls resetAmmoMissingReported with each round of the facility's own.
+            owner.Facilities[defense.FacilityIndex] = facility with { Ammo = defense.Ammo, AmmoMissingReported = facility.AmmoMissingReported && defense.Ammo == facility.Ammo };
+        }
         foreach (var handle in owner.Items.Keys.ToArray())
-            if (!storage.ContainsKey(rules.Items.GetExternalId(handle))) owner.Items.Remove(handle);
+            if (!storage.ContainsKey(rules.Items.GetExternalId(handle)))
+            {
+                // The defenses fired the last free round; what the stored vehicles take is still here.
+                if (stored.Taken.GetValueOrDefault(handle) is > 0 and var aside) owner.Items[handle] = aside;
+                else owner.Items.Remove(handle);
+            }
         foreach (var (item, quantity) in storage)
         {
             var handle = rules.Items.GetRequired(item);
@@ -418,8 +436,6 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
     {
         var rules = campaign.Content.RuntimeRules;
         StopHuntingBaseCrafts(owner);
-        _interceptions.RemoveAll(dogfight => dogfight.Craft.Key is InterceptionCraftKey key && key.BaseId == owner.Id);
-        _pendingInterceptions.RemoveAll(dogfight => dogfight.Craft.Key is InterceptionCraftKey key && key.BaseId == owner.Id);
         campaign.RemoveBase(owner);
         foreach (var craft in owner.Crafts)
             ((ICampaignCraftRemoval)this).Removed(rules.Crafts.GetExternalId(craft.Rule), craft.Id, null);
@@ -458,15 +474,22 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         return mission;
     }
 
-    // SavedGame::deleteRetaliationMission: the mission and its UFOs go.
+    // SavedGame::deleteRetaliationMission: the mission and its UFOs go, and the crafts that follow one of them go home.
     private void DeleteRetaliationMission(AlienMissionSnapshot? mission, CampaignState.BaseState owner)
     {
         if (mission is not null)
         {
-            _ufos.RemoveAll(ufo => ufo.MissionId == mission.Id);
+            for (var index = 0; index < _ufos.Count;)
+                if (_ufos[index].MissionId == mission.Id) DeleteUfo(index);
+                else index++;
+            // The reference keeps the windows with a dangling pointer. One in which the UFO attacks would not end by itself.
+            _interceptions.RemoveAll(UfoIsGone);
+            _pendingInterceptions.RemoveAll(UfoIsGone);
             _missions.RemoveAll(candidate => candidate.Id == mission.Id);
         }
         owner.RetaliationMissionId = null;
+
+        bool UfoIsGone(Dogfight dogfight) => UfoIndex((int)dogfight.Ufo.Key) < 0;
     }
 
     /// <summary>

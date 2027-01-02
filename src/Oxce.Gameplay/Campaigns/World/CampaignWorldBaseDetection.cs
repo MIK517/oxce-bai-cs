@@ -5,22 +5,6 @@ namespace Oxce.Gameplay.Campaigns.World;
 /// <summary>GeoscapeState::time10Minutes/DetectXCOMBase; retaliation mission creation is separate.</summary>
 internal sealed partial class CampaignWorld
 {
-    private string? UfoBaseDetectionReason(CampaignTimeTrigger highest)
-    {
-        if (highest < CampaignTimeTrigger.TenMinutes) return null;
-        var hasScanner = false;
-        // Validate every possible scanner before any handler consumes RNG or mutates state.
-        foreach (var ufo in _ufos)
-            if (UfoCanScanBases(UfoAfterTimedTransitions(ufo, highest), out _)) hasScanner = true;
-        if (!hasScanner) return null;
-        for (var index = 0; index < campaign.BaseStates.Count; index++)
-        {
-            if (!TryBaseDetectionChance(campaign.BaseStates[index], highest, out _))
-                return "Base detection inputs are outside the supported range.";
-        }
-        return null;
-    }
-
     private void DetectXcomBases(CampaignState.TimeEffects _)
     {
         if (_ufos.Count == 0) return;
@@ -38,8 +22,8 @@ internal sealed partial class CampaignWorld
                     WorldGeometry.Nautical(sightRange)) continue;
                 if (chance is null)
                 {
-                    if (!TryBaseDetectionChance(owner, CampaignTimeTrigger.FiveSeconds, out var currentChance))
-                        throw new UnsupportedTickException("Base detection changed after world preflight.");
+                    if (!TryBaseDetectionChance(owner, out var currentChance))
+                        throw new UnsupportedTickException("Base detection inputs are outside the supported range.");
                     chance = currentChance;
                 }
                 if (!Percent(chance.Value)) continue;
@@ -91,7 +75,7 @@ internal sealed partial class CampaignWorld
         return sightRange > 0;
     }
 
-    private bool TryBaseDetectionChance(CampaignState.BaseState owner, CampaignTimeTrigger highest, out int chance)
+    private bool TryBaseDetectionChance(CampaignState.BaseState owner, out int chance)
     {
         chance = 0;
         long size = 0;
@@ -99,8 +83,7 @@ internal sealed partial class CampaignWorld
         foreach (var facility in owner.Facilities)
         {
             // Daily construction finishes before this ten-minute handler.
-            if (facility.BuildTime != 0 &&
-                !(highest >= CampaignTimeTrigger.OneDay && facility.BuildTime == 1)) continue;
+            if (facility.BuildTime != 0) continue;
             var rule = campaign.Content.RuntimeRules.Facilities[facility.Rule].Value;
             if (rule.SizeX < 0 || rule.SizeY < 0) return false;
             size = checked(size + (long)rule.SizeX * rule.SizeY);

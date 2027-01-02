@@ -1,36 +1,37 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Oxce.Core.Random;
+using System.Text.Json.Serialization;
 
 namespace Oxce.Gameplay.Campaigns;
 
 /// <summary>
-/// Test-only comparison of campaign snapshots for staged ticks (ADR 0035): a shadow copy must start from the
-/// original's state and reach the same state at every stage point. Snapshots are compared as a save would keep
-/// them: each is restored once and captured again, so repairs that loading makes and the next tick would make anyway
-/// (a UFO still aimed at a site that just expired) do not count, and as JSON with object properties in ordinal order,
-/// so dictionary enumeration order does not matter.
+/// Test-only comparison of campaign snapshots (ADR 0035, ADR 0058): a new shadow must hold its original's state, and a run
+/// whose ticks were promoted must end as one that made no shadow. Snapshots are compared as they are, without a load in
+/// between that would lose the same thing on both sides, and as JSON with the keys of objects in ordinal order: the
+/// enumeration order of a dictionary does not matter, the order of a list does, as it is state.
 /// </summary>
 internal static class StagingVerification
 {
-    private static readonly JsonSerializerOptions Options = new() { IncludeFields = false, MaxDepth = 256 };
-
-    public static string Canonical(CampaignSnapshot snapshot, ScriptTagTable tags)
+    private static readonly JsonSerializerOptions Options = new()
     {
-        var restored = CampaignState.Restore(snapshot, tags.Content, new SplitMix64RandomSource(snapshot.RandomState), scriptTags: tags).Capture();
-        return Sort(JsonSerializer.SerializeToNode(restored, Options))?.ToJsonString() ?? "null";
-    }
+        IncludeFields = false,
+        MaxDepth = 256,
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
 
-    public static void AssertSame(string expected, CampaignSnapshot actual, ScriptTagTable tags, string what)
+    public static void AssertSame(CampaignSnapshot expected, CampaignSnapshot actual, string what)
     {
-        var actualJson = Canonical(actual, tags);
-        if (expected == actualJson) return;
+        var (expectedJson, actualJson) = (Canonical(expected), Canonical(actual));
+        if (expectedJson == actualJson) return;
         var index = 0;
-        while (index < expected.Length && index < actualJson.Length && expected[index] == actualJson[index]) index++;
+        while (index < expectedJson.Length && index < actualJson.Length && expectedJson[index] == actualJson[index]) index++;
         var start = Math.Max(0, index - 120);
         throw new InvalidOperationException(
-            $"A staged tick's campaign differs from {what} near: {Excerpt(actualJson, start)} (expected {Excerpt(expected, start)}).");
+            $"The campaign differs from {what} near: {Excerpt(actualJson, start)} (expected {Excerpt(expectedJson, start)}).");
     }
+
+    private static string Canonical(CampaignSnapshot snapshot) =>
+        Sort(JsonSerializer.SerializeToNode(snapshot, Options))?.ToJsonString() ?? "null";
 
     private static string Excerpt(string text, int start) => text.Substring(start, Math.Min(240, text.Length - start));
 

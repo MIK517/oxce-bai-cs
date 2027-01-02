@@ -71,6 +71,88 @@ public sealed class WorldGeometryTests
         Assert.Equal(position, WorldGeometry.Move(position, destination, WorldGeometry.RadianSpeed(100_000)));
     }
 
+    /// <summary>One MovingTarget::move step by the reference's formulas, with the loops of Target::setLongitude (MovingTarget.cpp:208, Target.cpp:104).</summary>
+    private static WorldPosition ReferenceStep(WorldPosition from, WorldPosition to, double speedRadian, out double longitudeStep)
+    {
+        var dLon = Math.Sin(to.Longitude - from.Longitude) * Math.Cos(to.Latitude);
+        var dLat = Math.Cos(from.Latitude) * Math.Sin(to.Latitude) -
+            Math.Sin(from.Latitude) * Math.Cos(to.Latitude) * Math.Cos(to.Longitude - from.Longitude);
+        var length = Math.Sqrt(dLon * dLon + dLat * dLat);
+        var speedLat = dLat / length * speedRadian;
+        longitudeStep = dLon / length * speedRadian / Math.Cos(from.Latitude + speedLat);
+        var longitude = Wrap(from.Longitude + longitudeStep);
+        var latitude = from.Latitude + speedLat;
+        if (latitude < -Math.PI / 2) return new(Wrap(longitude + Math.PI), -Math.PI - latitude);
+        if (latitude > Math.PI / 2) return new(Wrap(longitude - Math.PI), Math.PI - latitude);
+        return new(longitude, latitude);
+
+        static double Wrap(double value)
+        {
+            while (value < 0) value += 2 * Math.PI;
+            while (value >= 2 * Math.PI) value -= 2 * Math.PI;
+            return value;
+        }
+    }
+
+    /// <summary>A start whose step, at this speed, ends <paramref name="beside"/> radians south of the north pole (or past it).</summary>
+    private static WorldPosition StartBesideThePole(WorldPosition to, double speedRadian, double beside)
+    {
+        var latitude = Math.PI / 2 - speedRadian;
+        for (var pass = 0; pass < 50; pass++)
+            latitude = Math.PI / 2 - beside - WorldGeometry.SpeedVector(new(1.0, latitude), to, speedRadian).Latitude;
+        return new(1.0, latitude);
+    }
+
+    [Theory]
+    [InlineData(1e-3, false)]
+    [InlineData(-1e-3, false)] // over the pole
+    [InlineData(1e-8, false)]
+    [InlineData(4e-10, true)]
+    [InlineData(-4e-10, true)]
+    public void AStepNearAPoleIsTheReferencesHoweverFarItsLongitudeJumps(double beside, bool pastTheLimit)
+    {
+        var to = new WorldPosition(3.5, 1.5);
+        var speed = WorldGeometry.RadianSpeed(5000);
+        var from = StartBesideThePole(to, speed, beside);
+        var expected = ReferenceStep(from, to, speed, out var jump);
+        Assert.Equal(pastTheLimit, Math.Abs(jump) > WorldPosition.CoordinateLimit);
+        var moved = WorldGeometry.Move(from, to, speed);
+        Assert.Equal(expected.Latitude, moved.Latitude);
+        // Below the limit the port wraps by the same loop. Past it the loop rounds once a turn and the remainder once.
+        if (pastTheLimit) Assert.Equal(expected.Longitude, moved.Longitude, 1e-3);
+        else Assert.Equal(expected.Longitude, moved.Longitude);
+        Assert.True(moved.IsNormalized);
+    }
+
+    [Fact]
+    public void AStepOntoAPoleAndAnArrivalAtAnyFinitePlaceEndOnTheGlobe()
+    {
+        // The cosine of the pole's latitude is about 6e-17, so the longitude jumps by about 10^13; the reference's loop would take minutes.
+        var to = new WorldPosition(3.5, 1.5);
+        var speed = WorldGeometry.RadianSpeed(5000);
+        var from = StartBesideThePole(to, speed, 0);
+        Assert.True(Math.Abs(WorldGeometry.SpeedVector(from, to, speed).Longitude) > 1e9);
+        Assert.True(WorldGeometry.Move(from, to, speed).IsNormalized);
+
+        // A docked craft's saved numbers are taken over folded: the longitude by whole turns, the latitude over a pole as often as it goes there.
+        foreach (var (longitude, latitude, wrapped, folded) in new[]
+        {
+            (2_000_000.0, 0.3, 2_000_000.0 % (2 * Math.PI), 0.3),
+            (-2_000_000.0, 0.3, 2 * Math.PI - 2_000_000.0 % (2 * Math.PI), 0.3),
+            (1.0, 2 * Math.PI + 0.3, 1.0, 0.3),
+            (1.0, -3 * Math.PI + 0.3, 1.0 + Math.PI, -0.3),
+        })
+        {
+            var arrived = WorldGeometry.Move(new(1.0, 0.2), new(longitude, latitude), 4.0);
+            Assert.Equal(wrapped, arrived.Longitude, 1e-9);
+            Assert.Equal(folded, arrived.Latitude, 1e-9);
+        }
+        Assert.True(WorldGeometry.Move(new(1.0, 0.2), new(1e300, -1e300), 4.0).IsNormalized);
+        Assert.Throws<InvalidDataException>(() => WorldGeometry.Move(new(1.0, 0.2), new(double.NaN, 0), 4.0));
+        // Rules and saves keep the limit.
+        Assert.Throws<InvalidDataException>(() => WorldPosition.Create(2_000_000, 0));
+    }
+
     [Theory]
     [InlineData(0.4, 0.2, 0.4, 0.2, 100)] // coincident
     [InlineData(0.4, 0.2, 0.4001, 0.2, 100_000)] // arrives within one step

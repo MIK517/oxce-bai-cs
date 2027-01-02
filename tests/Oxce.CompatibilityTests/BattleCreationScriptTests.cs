@@ -354,8 +354,10 @@ public sealed class BattleCreationScriptTests
         var (campaign, _) = Requested(OwnStage(ArmorScript(StageScript))(SightRules(0)) + CountTags, "UFO_SUITED");
         Started(campaign);
         var battle = Battle(campaign);
-        // The trial makes the stage on a copy whose link takes no write.
+        // The trial makes the stage on a copy whose link takes no write; the campaign is as it was, with its stream.
+        var before = campaign.Capture();
         Assert.Null(BattleNextStage.Trial(campaign, battle, "STAGE_OWN"));
+        StrategicWorldTestSupport.AssertSameState(before, campaign.Capture());
         Assert.Equal(0, campaign.ScriptValue("Tag.GEO"));
         // The stage that goes on writes each once for each unit it made, and reads the campaign's difficulty.
         var stage = BattleNextStage.Adopt(campaign, battle, "STAGE_OWN");

@@ -61,7 +61,7 @@ public sealed class StrategicWorldNewbornFirstArrivalTests
         var content = Content(false);
         var initial = Snapshot(content, 17).WithNextId("STR_UFO_UNIQUE", int.MaxValue - 2);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "UFO unique IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the half hour's tick"));
         initial = Snapshot(content, 17);
         initial = initial with { Regions = [initial.Regions[0] with { ActivityAlien = [int.MaxValue - 8] }] };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
@@ -123,12 +123,12 @@ public sealed class StrategicWorldNewbornFirstArrivalTests
     }
 
     [Fact]
-    public void NewbornReplacementSpeedOverflowRefusesTheTickAtomically()
+    public void ANewbornReplacementSpeedIsCutAsInTheReference()
     {
         var content = Content(false, nextSpeedPercentage: 100_000_000);
-        // The newborn's arrival is played by a shadow, whose execution stops at the replacement speed (S15e).
-        AssertTimeBlocked(CampaignState.Restore(Snapshot(content, 17), content, new SplitMix64RandomSource(17)),
-            "UFO waypoint arrival requires mission simulation.");
+        var campaign = CampaignState.Restore(Snapshot(content, 17), content, new SplitMix64RandomSource(17));
+        AdvanceUnblocked(campaign, 1);
+        Assert.All(campaign.Capture().World.Ufos, static ufo => Assert.Equal(-2_094_967_296, ufo.Speed));
     }
 
     [Fact]
@@ -141,34 +141,6 @@ public sealed class StrategicWorldNewbornFirstArrivalTests
         campaign = Reload(content, campaign, 17, "newborn-replacement-speed-limit.sav");
         AdvanceUnblocked(campaign, 1);
         Assert.All(campaign.Capture().World.Ufos, ufo => Assert.Equal(2, ufo.TrajectoryPoint));
-    }
-
-    [Theory]
-    [InlineData("speed")]
-    [InlineData("crashed")]
-    [InlineData("shield")]
-    public void ANewbornTheReferencePlaysAndThePortDoesNotIsRefusedWithItsOwnReason(string kind)
-    {
-        // Branch audit X-M2 (ADR 0045, S15f): a negative speed, a ground start with no damage capacity (born crashed) and a negative
-        // shield capacity are played by the reference; the port names them as not ported, apart from the reference's crashes.
-        var content = kind switch
-        {
-            "speed" => Content(false, firstSpeedPercentage: -50),
-            "crashed" => Content(false, firstAltitude: 0, groundTimer: 30, finalRules: "ufos:\n  - type: FIRST_ARRIVAL_UFO\n    damageMax: 0\n"),
-            _ => Content(false, finalRules: "ufos:\n  - type: FIRST_ARRIVAL_UFO\n    shieldCapacity: -1\n"),
-        };
-        AssertTimeBlocked(CampaignState.Restore(Snapshot(content, 17), content, new SplitMix64RandomSource(17)),
-            "An alien mission wave whose newborn UFO is born crashed, has a negative shield capacity or a negative speed is played by the reference and not ported (Phase 8).");
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void NewbornInitialSpeedOverflowRefusesBeforeConstruction(bool hunter)
-    {
-        var content = Content(false, hunterPercentage: hunter ? 100 : 0, firstSpeedPercentage: 100_000_000);
-        AssertTimeBlocked(CampaignState.Restore(Snapshot(content, 17), content, new SplitMix64RandomSource(17)),
-            hunter ? "UFO initial trajectory speed exceeds the supported range." : "Alien mission wave spawning requires world simulation.");
     }
 
     [Theory]

@@ -4,8 +4,8 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 /// <summary>
 /// Ordinary UFO flight, landing and takeoff. Reference: Ufo::think/calculateSpeed,
-/// AlienMission::ufoReachedWaypoint/ufoLifting and GeoscapeState::time5Seconds.
-/// Special mission outcomes and combat arrivals remain guarded.
+/// AlienMission::ufoReachedWaypoint/ufoLifting and GeoscapeState::time5Seconds. What a UFO does is checked where it does it
+/// (ADR 0058); on the campaign itself a five-second tick moves UFOs only when the test of its events finds none due.
 /// </summary>
 internal sealed partial class CampaignWorld
 {
@@ -13,18 +13,17 @@ internal sealed partial class CampaignWorld
     private bool _ufoArrivalEndedTick;
 
     /// <summary>
-    /// Ufo::getCraftStats().shieldCapacity, including the mission race bonus. Evaluated on
-    /// demand so UFOs created or re-raced by later handlers can never be missed.
+    /// Ufo::getCraftStats().shieldCapacity and shieldRechargeInGeoscape, including the mission race bonus; false when a flying UFO
+    /// cannot recharge with them. A UFO on the ground has no use for them.
     /// </summary>
-    private bool ValidUfoShields(UfoSnapshot ufo, AlienMissionSnapshot mission)
+    private bool TryUfoShields(UfoSnapshot ufo, out int capacity, out int recharge)
     {
-        var rules = campaign.Content.RuntimeRules.Ufos;
-        var rule = rules.GetRequiredValue(ufo.RuleId);
-        var bonus = rule.RaceBonus(mission.Race);
-        var capacity = (long)rule.Stats.ShieldCapacity + bonus.ShieldCapacity;
-        var recharge = (long)rule.Stats.ShieldRechargeInGeoscape + bonus.ShieldRechargeInGeoscape;
-        return capacity is >= 0 and <= int.MaxValue && recharge is >= int.MinValue and <= int.MaxValue &&
-            WorldUfoShields.IsValid(ufo.Shield, (int)capacity, (int)recharge);
+        var rule = campaign.Content.RuntimeRules.Ufos.GetRequiredValue(ufo.RuleId);
+        var bonus = UfoRaceBonus(rule, ufo);
+        var fullCapacity = (long)rule.Stats.ShieldCapacity + bonus.ShieldCapacity;
+        var fullRecharge = (long)rule.Stats.ShieldRechargeInGeoscape + bonus.ShieldRechargeInGeoscape;
+        (capacity, recharge) = (unchecked((int)fullCapacity), unchecked((int)fullRecharge));
+        return capacity == fullCapacity && recharge == fullRecharge && WorldUfoShields.IsValid(ufo.Shield, capacity, recharge);
     }
 
     /// <summary>
@@ -34,15 +33,22 @@ internal sealed partial class CampaignWorld
     private RuntimeUfoStats UfoRaceBonus(RuntimeUfoRule rule, UfoSnapshot ufo) =>
         FindMission(ufo.MissionId) is { } mission ? rule.RaceBonus(mission.Race) : RuntimeUfoStats.Empty;
 
+    /// <summary>
+    /// Whether the race bonus fits a UFO's stats. A UFO that reaches a base, without a recharge, is asked it before the window of the
+    /// base's defenses opens: the answer to that window is a command, which has no shadow to refuse on.
+    /// </summary>
+    private bool HasUfoStatistics(UfoSnapshot ufo)
+    {
+        var rule = campaign.Content.RuntimeRules.Ufos.GetRequiredValue(ufo.RuleId);
+        try { _ = rule.Stats.WithBonus(UfoRaceBonus(rule, ufo)); }
+        catch (OverflowException) { return false; }
+        return true;
+    }
+
     private UfoSnapshot RechargeUfoShield(UfoSnapshot ufo)
     {
-        var rules = campaign.Content.RuntimeRules.Ufos;
-        var rule = rules.GetRequiredValue(ufo.RuleId);
-        // A UFO loaded before the first month without its mission has the stats without a race bonus (Ufo.cpp:62, :148).
-        var bonus = UfoRaceBonus(rule, ufo);
-        var shield = WorldUfoShields.Recharge(ufo.Shield,
-            checked(rule.Stats.ShieldCapacity + bonus.ShieldCapacity),
-            checked(rule.Stats.ShieldRechargeInGeoscape + bonus.ShieldRechargeInGeoscape), campaign.Random);
+        if (!TryUfoShields(ufo, out var capacity, out var recharge)) throw new UnsupportedTickException(StrategicLimitReasons.UfoShieldArithmeticRange);
+        var shield = WorldUfoShields.Recharge(ufo.Shield, capacity, recharge, campaign.Random);
         return shield == ufo.Shield ? ufo : ufo with { Shield = shield };
     }
 
@@ -58,9 +64,10 @@ internal sealed partial class CampaignWorld
             "UFO detection of XCOM bases", DetectXcomBases);
     }
 
-    private const string UfoStateReason = "UFO state requires world simulation.";
+    private const string UfoStatisticsReason = "UFO statistics with the race bonus exceed the supported range.";
     private const string UfoDestinationReason = "UFO destination requires world simulation.";
     private const string UfoWaypointArrivalReason = "UFO waypoint arrival requires mission simulation.";
+    private const string SiteUfoExpiryReason = "Crashed UFO cannot expire while a mission site references it.";
     private const string UfoMissionLinkReason = "UFO mission link requires world simulation.";
 
     /// <summary>
@@ -71,183 +78,9 @@ internal sealed partial class CampaignWorld
     private AlienMissionSnapshot RequireUfoMission(UfoSnapshot ufo) =>
         FindMission(ufo.MissionId) ?? throw new UnsupportedTickException(UfoMissionLinkReason);
 
-    /// <summary>Records the first case of the UFO movement forecast that a shadow run decides (S15); the tick is marked.</summary>
-    private void MarkUfoMovement(string reason) => _pass.UfoMovementUnproven ??= DecidedMark(reason);
-
-    private string? UfoMovementReason(CampaignTimeTrigger highest)
-    {
-        // A restored live count can become insufficient after another terminal arrival.
-        // Keep this guard live and allocation-free; destroyed UFOs normally survive one tick.
-        if (HasDestroyedUfoAfterTransitions(highest))
-        {
-            if ((long)_missions.Count * _ufos.Count > MaximumWorldWork)
-                return ForecastLimits.DestroyedUfoCleanupWork;
-            var terminal = 0;
-            foreach (var target in _ufos)
-            {
-                if (!UfoDestroyedAfterTimers(target, highest)) continue;
-                terminal++;
-                if ((long)terminal * _ufos.Count > MaximumWorldWork)
-                    return ForecastLimits.DestroyedUfoFollowerCleanupWork;
-                foreach (var follower in _ufos)
-                    if (follower.Escorting && FollowsUfo(follower.Destination, target) &&
-                        follower.OriginalWaypoint is not { IsNormalized: true }) return HuntStateReason;
-            }
-            if ((long)terminal * _ufos.Count > MaximumWorldWork)
-                return ForecastLimits.DestroyedUfoFollowerCleanupWork;
-            foreach (var mission in _missions)
-            {
-                var destroyed = 0;
-                foreach (var ufo in _ufos)
-                    if (UfoDestroyedAfterTimers(ufo, highest) && ufo.MissionId == mission.Id)
-                        destroyed++;
-                if (destroyed > mission.LiveUfos)
-                    return "Destroyed UFO count exceeds its mission's live count.";
-            }
-        }
-        long siteLinkWork = 0;
-        var movementEnded = false;
-        for (var index = 0; index < _ufos.Count; index++)
-        {
-            var ufo = SharedFlightAt(index, highest, out var destinationDistance);
-            if (_ufos[index].Status == UfoStatus.Crashed && ufo.Status == UfoStatus.Destroyed)
-            {
-                siteLinkWork += _sites.Count;
-                if (siteLinkWork > MaximumWorldWork) return ForecastLimits.DestroyedUfoCleanupWork;
-                foreach (var site in _sites)
-                    if (site.UfoUniqueId == ufo.UniqueId)
-                        return "Crashed UFO cannot expire while a mission site references it.";
-            }
-            if (ufo.Status == UfoStatus.Crashed) continue;
-            // GeoscapeState skips ignored UFOs until their associated site lifts them.
-            if (ufo.Status == UfoStatus.IgnoreMe) continue;
-            if (ufo.Status == UfoStatus.Destroyed)
-            {
-                // The ten-minute scan also inspects these before five-second cleanup.
-                continue;
-            }
-            // A UFO in a battle is stepped as the reference's think does (it never reads the flag); the forecast does not
-            // prove that state, so a shadow runs the tick (S15).
-            if (ufo.InBattlescape) MarkUfoMovement(UfoStateReason);
-            // Ufo::load and AlienMission::spawnUfo own this waypoint; unlike a player
-            // waypoint, it is never assigned a STR_WAY_POINT identity.
-            // A flying UFO with no destination is a null dereference in the reference's think; the shadow's execution refuses
-            // it (MoveUfos). A restore gives every UFO a destination, so a UFO without one is not reachable and a landed one
-            // skipped here would reach LiftUfo unchecked. A UFO flying to anything but its own waypoint is stepped as the
-            // reference steps it.
-            if (ufo.Destination is not { } destination)
-            {
-                MarkUfoMovement(UfoDestinationReason);
-                continue;
-            }
-            if (!ufo.Hunting && !ufo.Escorting && destination is not { Kind: WorldTargetKind.Waypoint, Id: 0 })
-                MarkUfoMovement(UfoDestinationReason);
-            // Ordinary saves validate this link at restore, and supported time handlers cannot remove a mission while one
-            // of its UFOs is still flying; only a save before the first month loads without it, with no trajectory either.
-            // The reference plays such a UFO until it reads the link: a lift and an arrival read it (and the trajectory,
-            // which the other forecasts would look up), so a tick that reaches one is refused here as before. Any other tick
-            // is run by a shadow (a landed UFO counts down, a flying one moves and recharges with no race bonus, as its
-            // stats were loaded), and the execution stops where it reads the link (S15b).
-            if (FindMission(ufo.MissionId) is null)
-            {
-                if (ufo.Status == UfoStatus.Landed ? ufo.SecondsRemaining <= 5 :
-                    !ufo.Hunting && !ufo.Escorting && !(destinationDistance > WorldGeometry.RadianSpeed(ufo.Speed)))
-                    return UfoMissionLinkReason;
-                MarkUfoMovement(UfoMissionLinkReason);
-                continue;
-            }
-            if (FindMission(ufo.MissionId) is { } shieldMission && !ValidUfoShields(ufo, shieldMission))
-                return ForecastLimits.UfoShieldArithmeticRange;
-            if (ufo.Speed < 0)
-                return "UFO speed is invalid.";
-            if (ufo.Status == UfoStatus.Landed)
-            {
-                if (ufo.Altitude != WorldAltitudes.Ground || ufo.SecondsRemaining < 5 || ufo.SecondsRemaining % 5 != 0)
-                    return "Landed UFO timer or altitude is invalid.";
-                var mission = RequireUfoMission(ufo);
-                if (!TryUfoLiftSpeed(ufo, mission, out _))
-                    return "UFO speed is invalid.";
-                if (ufo.SecondsRemaining == 5 && UfoLiftTargetReason(ufo, highest, ref siteLinkWork) is { } liftReason)
-                    return liftReason;
-                continue;
-            }
-            if (ufo.Hunting || ufo.Escorting)
-            {
-                if (ufo.OriginalWaypoint is not { IsNormalized: true }) return HuntStateReason;
-                if (ufo.Hunting && destination.Kind != WorldTargetKind.Craft ||
-                    ufo.Escorting && destination.Kind != WorldTargetKind.Ufo &&
-                    !ReferenceEquals(_pass.NewLeaderFlightForecast?.GetValueOrDefault(ufo.UniqueId), ufo))
-                    return HuntStateReason;
-                if (ufo.Escorting && TargetUfo(destination) is { } escorted)
-                {
-                    siteLinkWork += 2L * _ufos.Count;
-                    if (siteLinkWork > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
-                }
-                // A hunter-killer reaching its craft starts an interception (branch 5 S4); the craft pass
-                // then neither moves, recharges shields nor arrives this tick. While another hunter-killer
-                // fight is open the attacker only waits, so the craft pass runs as usual.
-                if (!movementEnded && ufo.Hunting && !_interceptions.Any(static d => d.UfoIsAttacking) && ForecastHuntingTarget(destination) is { Logistics: { } targetState } targetCraft &&
-                    targetState.Damage < CraftLogistics.EffectiveDamageMaximum(targetState,
-                        campaign.Content.RuntimeRules.Crafts[targetCraft.Rule].Value, campaign.Content.RuntimeRules) &&
-                    WorldGeometry.Distance(ufo.Position, destination.Position) <= WorldGeometry.RadianSpeed(ufo.Speed))
-                    _pass.HunterAttackForecast = true;
-                continue;
-            }
-            if (!movementEnded && EndsUfoFlightPass(index, highest)) movementEnded = true;
-            var speedRadian = WorldGeometry.RadianSpeed(ufo.Speed);
-            // MovingTarget::move snaps to this stationary waypoint when distance is
-            // not greater than one step, including the reference's NaN fallback.
-            if (!(destinationDistance > speedRadian))
-            {
-                _pass.ArrivalLossFollowerScanRequired = true;
-                var mission = ForecastMission(ufo.MissionId, highest);
-                var trajectory = campaign.Content.RuntimeRules.UfoTrajectories[
-                    campaign.Content.RuntimeRules.UfoTrajectories.GetRequired(ufo.TrajectoryId)].Value;
-                if (mission.AlienBase is not null)
-                {
-                    siteLinkWork += _alienBases.Count;
-                    if (siteLinkWork > MaximumWorldWork)
-                        return ForecastLimits.UfoOperationBaseLookupWork;
-                }
-                if (!mission.Interrupted && ufo.TrajectoryPoint + 1 < trajectory.Waypoints.Count)
-                {
-                    var rule = MissionRule(mission);
-                    if (rule.Objective == RuntimeMissionObjective.Retaliation && campaign.Options.AggressiveRetaliation &&
-                        trajectory.Zone(ufo.TrajectoryPoint + 1) != 5)
-                    {
-                        var region = campaign.Content.RuntimeRules.Regions.GetRequiredValue(mission.RegionId);
-                        siteLinkWork += (long)campaign.BaseStates.Count * (1L + region.Areas.Count);
-                        if (siteLinkWork > MaximumWorldWork) return ForecastLimits.AggressiveRetaliationBaseSelectionWork;
-                    }
-                    if (IsBaseAssaultArrival(ufo, trajectory) && !IsSiteConversion(ufo, mission, trajectory))
-                    {
-                        // The base assault ends this five-second pass (branch 5 S7). Its waypoint draws read
-                        // the next zone, which CanAdvanceOrdinaryWaypoint would otherwise have validated.
-                        ValidateWaypointAreas(campaign.Content.RuntimeRules.Regions[
-                            campaign.Content.RuntimeRules.Regions.GetRequired(mission.RegionId)].Value, trajectory.Zone(ufo.TrajectoryPoint + 1));
-                        if (BaseAssaultReason(ufo.RuleId, MissionRule(mission), destination.Position) is { } assaultReason) return assaultReason;
-                    }
-                    else if (!CanAdvanceOrdinaryWaypoint(ufo, mission, trajectory))
-                    {
-                        // The reference reads past an altitude or wave table here; the shadow's execution refuses it.
-                        MarkUfoMovement(UfoWaypointArrivalReason);
-                        continue;
-                    }
-                    // Crafts react to the new CRASHED status later in this time5Seconds pass: a landing
-                    // confirmation or the return home (branch 5 S6). Escorts keep following the crashed
-                    // leader until its removal sends them back to their own waypoints (Target::~Target).
-                    var regionForWaypoint = campaign.Content.RuntimeRules.Regions[
-                        campaign.Content.RuntimeRules.Regions.GetRequired(mission.RegionId)].Value;
-                    var wave = rule.Waves[MissionWaveIndex(ufo, mission, rule)];
-                    _pass.UfoWaypointLandWork += 2 * OrdinaryWaypointLandWork(mission, rule, wave, trajectory,
-                        regionForWaypoint, ufo.TrajectoryPoint + 1);
-                    if (_pass.UfoWaypointLandWork > MaximumSpawnLandWork)
-                        return ForecastLimits.UfoWaypointLandSelectionWork;
-                }
-            }
-        }
-        return null;
-    }
+    /// <summary>Whether a landed UFO has a timer that does not end in a five-second step, or no place on the ground.</summary>
+    private static bool HasInvalidLanding(UfoSnapshot ufo) =>
+        ufo.SecondsRemaining <= 0 || ufo.SecondsRemaining % 5 != 0 || ufo.Altitude != WorldAltitudes.Ground;
 
     private void MoveUfos(CampaignState.TimeEffects effects)
     {
@@ -269,6 +102,7 @@ internal sealed partial class CampaignWorld
             }
             if (ufo.Status == UfoStatus.Landed)
             {
+                if (HasInvalidLanding(ufo)) throw new UnsupportedTickException("Landed UFO timer or altitude is invalid.");
                 _ufos[index] = ufo.SecondsRemaining == 5 ? LiftUfo(ufo) :
                     ufo with { SecondsRemaining = ufo.SecondsRemaining - 5 };
                 continue;
@@ -278,11 +112,16 @@ internal sealed partial class CampaignWorld
                 !SameTargetCoordinates(ufo.Destination!, target.Longitude, target.Latitude))
                 ufo = ufo with { Destination = target };
             var destination = ufo.Destination ?? throw new UnsupportedTickException(UfoDestinationReason);
+            var (place, to) = (ufo.Place, DestinationPlace(ufo, destination));
             var speedRadian = WorldGeometry.RadianSpeed(ufo.Speed);
-            var vector = WorldGeometry.SpeedVector(ufo.Position, destination.Position, speedRadian);
-            var distance = WorldGeometry.Distance(ufo.Position, destination.Position);
-            var moved = WorldGeometry.Move(ufo.Position, destination.Position, speedRadian, vector, distance);
-            if (ufo.Hunting && !(distance > speedRadian))
+            var vector = WorldGeometry.SpeedVector(place, to, speedRadian);
+            var distance = WorldGeometry.Distance(place, to);
+            var moved = WorldGeometry.MoveRaw(place, to, speedRadian, vector, distance);
+            var arrives = WorldGeometry.Arrives(moved, to, speedRadian, distance);
+            var raw = moved.IsNormalized ? (WorldPosition?)null : moved;
+            if (raw is not null) moved = WorldPosition.Fold(moved.Longitude, moved.Latitude);
+            var missionGoesOn = !ufo.Hunting && !ufo.Escorting;
+            if (ufo.Hunting && arrives)
             {
                 // A hunter-killer reached its craft: the attack starts and the UFO skips its shield recharge.
                 var arrived = _ufos[index];
@@ -290,6 +129,7 @@ internal sealed partial class CampaignWorld
                 {
                     Longitude = moved.Longitude,
                     Latitude = moved.Latitude,
+                    RawPoint = raw,
                     SpeedRadian = speedRadian,
                     SpeedLongitude = vector.Longitude,
                     SpeedLatitude = vector.Latitude,
@@ -297,8 +137,12 @@ internal sealed partial class CampaignWorld
                 };
                 if (TryHunterKillerAttack(index)) continue;
                 _ufos[index] = arrived;
+                // time5Seconds attacks a craft that lives; at one destroyed in a fight the hunter's mission goes on, as at a waypoint. The
+                // craft is lost later in the tick, which promotes it (DueCraftEvent).
+                missionGoesOn = TargetCraft(ufo.Destination!) is { } hunted &&
+                    IsLostCraft(hunted.Logistics, campaign.Content.RuntimeRules.Crafts[hunted.Rule].Value);
             }
-            if (!ufo.Hunting && !ufo.Escorting && !(distance > speedRadian))
+            if (missionGoesOn && arrives)
             {
                 var mission = RequireUfoMission(ufo);
                 var trajectory = campaign.Content.RuntimeRules.UfoTrajectories[
@@ -347,6 +191,7 @@ internal sealed partial class CampaignWorld
                 {
                     Longitude = moved.Longitude,
                     Latitude = moved.Latitude,
+                    RawPoint = raw,
                     Speed = 0,
                     SpeedRadian = 0,
                     SpeedLongitude = 0,
@@ -362,24 +207,13 @@ internal sealed partial class CampaignWorld
             {
                 Longitude = moved.Longitude,
                 Latitude = moved.Latitude,
+                RawPoint = raw,
                 SpeedRadian = speedRadian,
                 SpeedLongitude = vector.Longitude,
                 SpeedLatitude = vector.Latitude,
                 Direction = WorldAltitudes.Direction(vector.Longitude, vector.Latitude),
             });
         }
-    }
-
-    private string? ArrivalContactLossReason(CampaignTimeTrigger highest)
-    {
-        if (!_pass.ArrivalLossFollowerScanRequired) return null;
-        // Destruction returns from the entire flight pass, so at most one loss
-        // scan can execute. Mission preflight has already bounded saved/new UFOs.
-        var maximumUfos = highest >= CampaignTimeTrigger.ThirtyMinutes || _pass.GeneratedWaveMissions is { Count: > 0 }
-            ? 100_000L : _ufos.Count;
-        long work = campaign.BaseStates.Count + maximumUfos;
-        if (campaign.ProductionPreflight.CraftPopulationBound(highest, ref work, out var crafts) is { } reason) return reason;
-        return work + crafts > MaximumWorldWork ? ForecastLimits.UfoArrivalFollowerChecksWork : null;
     }
 
     private bool HasArrivalContactFollowers(UfoSnapshot ufo)
@@ -404,42 +238,28 @@ internal sealed partial class CampaignWorld
         var missionRule = rules.AlienMissions.GetRequiredValue(mission.RuleId);
         var waveIndex = MissionWaveIndex(ufo, mission, missionRule);
         if ((uint)waveIndex >= (uint)missionRule.Waves.Count) return false;
-        var wave = missionRule.Waves[waveIndex];
-        var zone = trajectory.Zone(nextWaypoint);
-        // AlienMission::getWaypoint only takes its mission-site path for an objective
-        // wave in the mission's spawn zone. The other objective flags do not affect
-        // ordinary regional waypoint selection.
-
         var conversion = IsSiteConversion(ufo, mission, trajectory);
         if (altitude == 0 && ufo.TrajectoryId == RuntimeUfoTrajectoryRule.RetaliationAssaultRun && !conversion)
             return false;
-        var region = rules.Regions.GetRequiredValue(mission.RegionId);
-        ValidateWaypointAreas(region, zone);
-        if (mission.MissionSiteZoneArea != -1 && wave.Objective && zone == missionRule.SpawnZone)
-            _ = SelectedMissionArea(region, zone, mission.MissionSiteZoneArea);
         var ufoRule = rules.Ufos.GetRequiredValue(ufo.RuleId);
         if (altitude == 0)
         {
+            // Ufo::think asserts that a UFO which stands on the ground has time left (ADR 0045); a crashed one may have none.
             if (!conversion && LandingAllowed(ufo.Destination!.Position, ufoRule) &&
-                (trajectory.GroundTimer <= 0 || trajectory.GroundTimer > int.MaxValue / 5)) return false;
+                (trajectory.GroundTimer is < 0 or > int.MaxValue / 5 ||
+                    trajectory.GroundTimer == 0 && !IsCrashed(ufo, ufoRule, ufoRule.StatsForRace(mission.Race).DamageMaximum))) return false;
         }
-        // The reference's int product wraps; the port stops at a speed outside the range instead of overflowing (S15e).
-        try { return trajectory.Speed(nextWaypoint, ufoRule.StatsForRace(mission.Race).SpeedMaximum) >= 0; }
-        catch (OverflowException) { return false; }
+        // The race bonus may take a number of the rule past the range.
+        return HasUfoStatistics(ufo);
     }
+
+    // Where the reference has the target of a UFO: an escort's leader may be off the globe.
+    private WorldPosition DestinationPlace(UfoSnapshot ufo, WorldTargetReference destination) =>
+        ufo.Escorting && destination.Kind == WorldTargetKind.Ufo && TargetUfo(destination) is { } leader ? leader.Place : destination.Position;
 
     /// <summary>Ufo::isCrashed: destroyed, or past half damage unless kamikaze or unmanned.</summary>
     private static bool IsCrashed(UfoSnapshot ufo, RuntimeUfoRule rule, int damageMaximum) =>
         ufo.Damage >= damageMaximum || !rule.Unmanned && ufo.HuntBehavior != 1 && ufo.Damage > damageMaximum / 2;
-
-    private static void ValidateWaypointAreas(RuntimeRegionRule region, int zone)
-    {
-        foreach (var area in WorldGeometry.MissionAreas(region, zone))
-        {
-            ValidateWaypointPosition(area.LongitudeMinimum, area.LatitudeMinimum);
-            ValidateWaypointPosition(area.LongitudeMaximum, area.LatitudeMaximum);
-        }
-    }
 
     private static void ValidateWaypointPosition(double longitude, double latitude)
     {
@@ -475,21 +295,25 @@ internal sealed partial class CampaignWorld
         var randomPosition = OrdinaryWaypoint(mission, trajectory, nextWaypoint, region, ufoRule, wave);
         // AlienMission::ufoReachedWaypoint assigns the raw regional point through
         // Target::setLongitude/setLatitude, which wrap coordinates across the globe.
-        var nextPosition = WorldPosition.Create(randomPosition.Longitude, randomPosition.Latitude);
+        var nextPosition = NormalizeWaypoint(randomPosition);
         var landed = trajectory.Altitude(nextWaypoint) == 0;
         var conversion = IsSiteConversion(ufo, mission, trajectory);
         var landingAllowed = landed && LandingAllowed(position, ufoRule);
         // The ground branch still assigns the landing timer and marker to a crashed UFO.
         var crashed = landed && !conversion &&
             IsCrashed(ufo, ufoRule, ufoRule.StatsForRace(mission.Race).DamageMaximum);
-        var speed = landed ? 0 : trajectory.Speed(nextWaypoint, ufoRule.StatsForRace(mission.Race).SpeedMaximum);
+        // Ufo::think stops a UFO at a waypoint, but no hunter, which keeps its speed where it lands at the place of its target.
+        var speed = landed ? ufo.Hunting ? ufo.Speed : 0 : trajectory.Speed(nextWaypoint, ufoRule.StatsForRace(mission.Race).SpeedMaximum);
         var speedRadian = WorldGeometry.RadianSpeed(speed);
         var vector = WorldGeometry.SpeedVector(position, nextPosition, speedRadian);
         return ufo with
         {
             TrajectoryPoint = nextWaypoint,
+            // Ufo::setDestination ends a hunt and keeps the waypoint that it was to return to.
+            Hunting = false,
             Longitude = position.Longitude,
             Latitude = position.Latitude,
+            RawPoint = null,
             Altitude = WorldAltitudes.All[trajectory.Altitude(nextWaypoint)],
             Status = crashed ? UfoStatus.Crashed : landed ? UfoStatus.Landed : UfoStatus.Flying,
             LandId = conversion ? ufo.LandId : !landed ? 0 : landingAllowed && ufo.Detected && ufo.LandId == 0
@@ -534,43 +358,14 @@ internal sealed partial class CampaignWorld
         (!WorldGeometry.InsideFakeUnderwaterTexture(campaign.Content.RuntimeRules.Campaign.Globe, position) ||
             rule.FakeWaterLandingChance > 0);
 
-    private bool ArrivesOnGround(UfoSnapshot ufo, CampaignTimeTrigger highest)
-    {
-        if (ufo.Hunting || ufo.Escorting || ufo.Status != UfoStatus.Flying ||
-            UfoDestinationDistance(ufo) > WorldGeometry.RadianSpeed(ufo.Speed))
-            return false;
-        var rules = campaign.Content.RuntimeRules;
-        var trajectory = rules.UfoTrajectories.GetRequiredValue(ufo.TrajectoryId);
-        var next = ufo.TrajectoryPoint + 1;
-        var mission = ForecastMission(ufo.MissionId, highest);
-        if (IsSiteConversion(ufo, mission, trajectory)) return false;
-        return next < trajectory.Waypoints.Count && trajectory.Altitude(next) == 0 &&
-            !mission.Interrupted;
-    }
-
-    private double UfoDestinationDistance(UfoSnapshot ufo)
-    {
-        var destination = ufo.Destination!;
-        var key = (BitConverter.DoubleToInt64Bits(ufo.Longitude), BitConverter.DoubleToInt64Bits(ufo.Latitude),
-            BitConverter.DoubleToInt64Bits(destination.Longitude), BitConverter.DoubleToInt64Bits(destination.Latitude));
-        if (!_pass.UfoDestinationDistances.TryGetValue(key, out var distance))
-        {
-            distance = WorldGeometry.Distance(ufo.Position, destination.Position);
-            _pass.UfoDestinationDistances.Add(key, distance);
-        }
-        return distance;
-    }
-
     private AlienMissionSnapshot? FindMission(int id)
     {
-        // Avoid captured predicates in per-tick preflight.
+        // Avoid captured predicates, as the test of a five-second tick's events asks this in every tick.
         foreach (var mission in _missions)
             if (mission.Id == id) return mission;
         return null;
     }
 
-    // Shared by preflight and execution, without allocating a projected UFO each
-    // tick of a long ground stay. Validate both the effective maximum and percentage result.
     private bool TryUfoLiftSpeed(UfoSnapshot ufo, AlienMissionSnapshot mission, out int speed)
     {
         speed = 0;
@@ -580,10 +375,8 @@ internal sealed partial class CampaignWorld
         var trajectory = rules.UfoTrajectories[trajectoryId].Value;
         if ((uint)ufo.TrajectoryPoint >= (uint)trajectory.Waypoints.Count) return false;
         var maximum = (long)rule.Stats.SpeedMaximum + rule.RaceBonus(mission.Race).SpeedMaximum;
-        if (maximum is < 0 or > int.MaxValue) return false;
-        var result = maximum * trajectory.Waypoints[ufo.TrajectoryPoint].SpeedPercentage / 100;
-        if (result is < 0 or > int.MaxValue) return false;
-        speed = (int)result;
+        if (maximum is < int.MinValue or > int.MaxValue) return false;
+        speed = trajectory.Speed(ufo.TrajectoryPoint, (int)maximum);
         return true;
     }
 
@@ -599,18 +392,6 @@ internal sealed partial class CampaignWorld
         return true;
     }
 
-    private string? UfoLiftTargetReason(UfoSnapshot ufo, CampaignTimeTrigger highest, ref long work)
-    {
-        if (!ufo.Hunting && !ufo.Escorting) return null;
-        if (ufo.Destination is { Kind: WorldTargetKind.Ufo }) work += _ufos.Count;
-        else if (ufo.Destination is { Kind: WorldTargetKind.Craft })
-        {
-            if (campaign.ProductionPreflight.CraftPopulationBound(highest, ref work, out var crafts) is { } reason) return reason;
-            work += crafts + campaign.BaseStates.Count;
-        }
-        return work > MaximumWorldWork ? ForecastLimits.UfoTakeoffTargetLookupWork : null;
-    }
-
     private UfoSnapshot LiftUfo(UfoSnapshot ufo, bool fromSite = false)
     {
         // Native target pointers see earlier actors after movement. setSpeed
@@ -621,8 +402,9 @@ internal sealed partial class CampaignWorld
             ufo = ufo with { Destination = target };
         RequireUfoMission(ufo);
         if (!TryLiftUfo(ufo, fromSite, out var lifted, out var score))
-            throw new UnsupportedTickException("UFO takeoff changed after world preflight.");
-        if (score != 0) ScoreUfoActivity(ufo.Position, score, campaign.Content.RuntimeRules);
+            throw new UnsupportedTickException(fromSite
+                ? "Mission site UFO reactivation speed exceeds the supported range." : "UFO speed is invalid.");
+        if (score != 0) ScoreUfoActivity(ufo, score, campaign.Content.RuntimeRules);
         // ufoLifting retains the landing ID until the next airborne waypoint, and
         // does not move or recharge shields in this landed branch of time5Seconds.
         return lifted;
@@ -639,6 +421,9 @@ internal sealed partial class CampaignWorld
         {
             var ufo = _ufos[index];
             if (ufo.Status != UfoStatus.Destroyed) continue;
+            // MissionSite::_ufo keeps pointing at the deleted UFO; only a save can link one that is not dormant (ADR 0045).
+            foreach (var site in _sites)
+                if (site.UfoUniqueId == ufo.UniqueId) throw new UnsupportedTickException(SiteUfoExpiryReason);
             for (var missionIndex = 0; missionIndex < _missions.Count; missionIndex++)
             {
                 var mission = _missions[missionIndex];
@@ -649,8 +434,13 @@ internal sealed partial class CampaignWorld
                 break;
             }
             for (var followerIndex = 0; followerIndex < _ufos.Count; followerIndex++)
-                if (_ufos[followerIndex].Escorting && FollowsUfo(_ufos[followerIndex].Destination, ufo))
-                    _ufos[followerIndex] = WorldHunting.Restore(_ufos[followerIndex]);
+            {
+                var follower = _ufos[followerIndex];
+                if (!follower.Escorting || !FollowsUfo(follower.Destination, ufo)) continue;
+                // Target::~Target leaves such a follower with the deleted UFO as its destination. One that flies was refused before its step.
+                if (follower.OriginalWaypoint is not { IsNormalized: true }) throw new UnsupportedTickException(HuntStateReason);
+                _ufos[followerIndex] = WorldHunting.Restore(follower);
+            }
             _ufos.RemoveAt(index);
         }
     }

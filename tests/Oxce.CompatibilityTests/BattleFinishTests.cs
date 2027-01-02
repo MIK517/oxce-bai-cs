@@ -646,6 +646,23 @@ public sealed class BattleFinishTests
         Assert.Equal(sellsAliens ? [("ZULU", 3), ("CAPTIVE", 3), ("ALPHA", 3)] : [("ZULU", 3), ("ALPHA", 3)], recovered);
     }
 
+    /// <summary>SavedBattleGame::getBaseStorageItems holds what an event left below 0 as well, so the page shows all that came home.</summary>
+    [Fact]
+    public void WhatCameHomeIntoAStockThatWasOwedIsShownInFull()
+    {
+        var arena = Landed(rules: static rules => Replaced(rules + "\n" + Soldiers, "  - type: AMP\n    battleType: 9\n", "  - type: AMP\n    battleType: 9\n  - {type: JUNK}\n"),
+            adjust: static snapshot => snapshot with
+            { Bases = [snapshot.Bases[0] with { Items = new Dictionary<string, int>(snapshot.Bases[0].Items) { ["JUNK"] = -5 } }, .. snapshot.Bases.Skip(1)] });
+        for (var index = 0; index < 10; index++) PutItem(arena, "JUNK");
+        // The number below 0 is saved and loaded with the battle.
+        var options = new OxceSaveLoadOptions(arena.Campaign.Identity.MasterId, arena.Campaign.Identity.ActiveMods.ToHashSet(StringComparer.Ordinal)) { BattleTerrainFiles = BattleScenario.TerrainFiles(WithAreas) };
+        var loaded = OxceSaveAdapter.Load(OxceSaveAdapter.EmitNewCampaign(arena.Campaign.Capture()), "owed.sav", arena.Campaign.Content, new SplitMix64RandomSource(5), options).Campaign;
+        Assert.Equal(-5, loaded.Capture().Battle!.BaseItems["JUNK"]);
+        Win(arena);
+        Assert.Equal(10, Report(arena.Campaign.Execute(new FinishBattle())).RecoveredItems.Single(static item => item.Item == "JUNK").Quantity);
+        Assert.Equal(5, arena.Campaign.Capture().Bases[0].Items["JUNK"]);
+    }
+
     /// <summary>The page's own colour is for what is shown as ammunition: a clip, or an item without a use in battle that has rounds.</summary>
     [Fact]
     public void TheReportTellsWhichOfTheRecoveredItemsAreAmmunition()
@@ -687,6 +704,9 @@ public sealed class BattleFinishTests
         var first = arena.Campaign.BaseStates[0];
         var second = new CampaignState.BaseState(9, "BASE_B", 0, 0, [], [], [], [], 0, 0);
         second.Soldiers.Add(first.Soldiers[0] with { Id = 900, Personal = first.Soldiers[0].Personal! with { Recovery = 5, CraftType = "SHIP", CraftId = 77 } });
+        // The craft stands in the base: a crew whose craft is nowhere is a state that no game has and that no copy of the campaign takes.
+        var ship = first.Crafts.First(craft => arena.Campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule) == "SHIP");
+        second.Crafts.Add(ship with { Id = 77, Logistics = ship.Logistics! with { Status = "STR_READY", Destination = null, InBattlescape = false } });
         arena.Campaign.BaseStates.Add(second);
         return second;
     }

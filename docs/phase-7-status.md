@@ -160,12 +160,12 @@ as its owner.
 
 | Class | Count | Disposition |
 |---|---|---|
-| Phase 8 boundaries | 9 | Phase 8: the options a mod fixes that the battle does not model (`battle.fixed-option-unsupported` and `battle.auto-combat-unsupported`, both gone since Phase 8 branch 4 S3 and S18), the craft deployment preview, the inventory screen's five flows and the alien mission wave whose newborn UFO the reference plays born crashed, with a negative shield capacity or a negative speed (ADR 0045, S15f). |
+| Phase 8 boundaries | 9 | Phase 8: the options a mod fixes that the battle does not model (`battle.fixed-option-unsupported` and `battle.auto-combat-unsupported`, both gone since Phase 8 branch 4 S3 and S18), the craft deployment preview, the inventory screen's five flows and the alien mission wave whose newborn UFO the reference plays born crashed, with a negative shield capacity or a negative speed (ADR 0045, S15f; played since Phase 8 branch 6 S15). |
 | Modal holds and the ended campaign | 13 | Reference behaviour: windows, a battle in progress and a confirmed landing stop the campaign; a faulted battle refuses until a save is loaded (ADR 0038). |
 | Internal consistency checks | 84 | Not reachable refusals: invariants the code guarantees (a preflighted provider, a shadow that agrees, a battle state list that ends, a command that refuses before it changes anything, the strategic scripts' three "unsupported binding" guards now that every binding the parsers can call runs, ADR 0045, S13, the world mark functions' guard, and the script catalog's lookups by the port's own parser and input names). |
 | Port work and range bounds | 262 | Deterministic limits on work, identities and values the reference leaves unbounded (map sizes among them, and a mission script's first wave delay the saved timer cannot hold, ADR 0045, S15f). |
 | Player command refusals | 95 | Reference behaviour: the reference's states disable or refuse the same actions (the battle's stages, the inventory's moments, the saves only on X-COM's turn and from the first turn, ADR 0039 and ADR 0042). |
-| Marks | 20 | Not refusals: a tick the forecasts cannot prove runs on a shadow copy and is adopted (ADR 0035, "Promotion"), with interceptions open too since the branch audit (X-H2: the shadow copies them, no promotion guard is left); each has a test that completes and reloads (branch 8 S13-S17). Fifteen are the world's marks (`CampaignWorld.WorldMarkReasons`, the only reasons its mark functions take); five of those also refuse, with the same sentence, what the shadow's execution cannot run, as ADR 0045 decides (S15a, S15b, S15f). |
+| Marks | 20 | (Gone since Phase 8 branch 6, with the forecasts: ADR 0058.) Not refusals: a tick the forecasts cannot prove runs on a shadow copy and is adopted (ADR 0035, "Promotion"), with interceptions open too since the branch audit (X-H2: the shadow copies them, no promotion guard is left); each has a test that completes and reloads (branch 8 S13-S17). Fifteen are the world's marks (`CampaignWorld.WorldMarkReasons`, the only reasons its mark functions take); five of those also refuse, with the same sentence, what the shadow's execution cannot run, as ADR 0045 decides (S15a, S15b, S15f). |
 | Invalid content or save input | 633 | The reference throws, crashes or misbehaves: the corrupted battle save checks, the battle's missing content, and the ten named restrictions branch 8 decided as reference defects (ADR 0045: S13's null move destination, missing move cost, missing inventory role and random damage with a state, seven sentences; S15f's ambiguous mission source, unavailable mission script transition and regional leader follower). |
 
 Of the 28 named restrictions S12 left to S13-S16, ten are marks since S20, five more are marks since the branch audit
@@ -217,7 +217,8 @@ Gathered from the branches' "Next" sections and the plan's branch 8 "Out of scop
   `SoldierArmorState(SA_BATTLESCAPE)`) and the creation scripts' `initUnit` at that call site
   ([battle session and UI status](battle-session-ui-status.md); ADR 0045, S9).
 - **Strategic:** the alien mission wave whose newborn UFO the reference plays born crashed, with a negative shield
-  capacity or a negative speed, refused with its Phase 8 sentence (ADR 0045, S15f; branch audit X-M2).
+  capacity or a negative speed, refused with its Phase 8 sentence (ADR 0045, S15f; branch audit X-M2). Played since
+  Phase 8 branch 6 S15.
 - **For the clients:** `QueryAim` has no spray argument, so a client passes a spray action's state itself; the
   realistic cursor's display cases are the client's: no text at the shooter's own tile (the query answers 0) and the
   exposure with Ctrl held, which the query does not report (`Map.cpp:1691-1705`; branch audit C-L2; since Phase 8

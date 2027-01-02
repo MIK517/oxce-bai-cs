@@ -72,7 +72,7 @@ public static class RuntimeRuleLinker
             if (!bonusOrders.Add(bonus.Value.ListOrder))
                 Report("soldierBonuses", bonus.Id, "listOrder", bonus.Value.ListOrder.ToString(CultureInfo.InvariantCulture), "List order for soldier bonus types must be unique!", bonus.LastUpdateSource);
         var researchHandles = Handles<ResearchRuleFamily, ResearchRule>(generation, content.EquipmentProduction.Research);
-        var manufactureHandles = Handles<ManufactureRuleFamily, ManufactureRule>(generation, content.EquipmentProduction.Manufacture);
+        var manufacture = content.EquipmentProduction.ManufactureWithShortcuts(content.Items);
         var eventHandles = Handles<EventRuleFamily, EventRule>(generation, content.MissionEvents.Events);
         var missionHandles = Handles<AlienMissionRuleFamily, AlienMissionRule>(generation, content.MissionEvents.AlienMissions);
         var raceHandles = Handles<AlienRaceRuleFamily, AlienRaceRule>(generation, content.TerrainDeployment.AlienRaces);
@@ -243,6 +243,8 @@ public static class RuntimeRuleLinker
                 TakeoffSounds = GeoSounds(rule.Value.TakeoffSounds, "crafts", rule, "takeoffSound"),
                 Spacecraft = rule.Value.Booleans["spacecraft"],
                 FixedWeaponSlots = rule.Value.FixedWeapons,
+                WeaponTypes = Array.AsReadOnly(rule.Value.WeaponTypes.Select(static slot =>
+                    (IReadOnlyList<int>)Array.AsReadOnly(slot.Select(static type => (int)unchecked((sbyte)type)).ToArray())).ToArray()),
                 Pilots = rule.Value.Integers["pilots"],
                 MaximumSoldiers = rule.Value.Integers["maxSoldiers"],
                 MaximumVehicles = rule.Value.Integers["maxVehicles"],
@@ -334,6 +336,12 @@ public static class RuntimeRuleLinker
                 Type = rule.Id,
                 Article = rule.Value.Strings["ufopediaType"] is { Length: > 0 } article ? article : rule.Id,
                 Group = rule.Value.Integers["group"],
+                IsPilotArmor = rule.Value.Booleans["isPilotArmor"],
+                InfiniteSupply = rule.Value.InfiniteSupply,
+                SoldierTypes = rule.Value.Units,
+                Ranks = rule.Value.Ranks,
+                RequiredCommendation = rule.Value.Strings["requiresAward"] is var award and not "STR_NULL" ? award : "",
+                RequiredBonus = rule.Value.Strings["requiresBonus"] is var bonus and not "STR_NULL" ? bonus : "",
                 CorpseGeoscape = OptionalItem(itemHandles, rule.Value.Strings["corpseGeo"]),
                 Stats = rule.Value.Stats.Values,
                 Vision = new(
@@ -560,7 +568,7 @@ public static class RuntimeRuleLinker
                     rule.Value.ListOrder, rule.Value.Events)
                 { UnlockFinalMission = rule.Id == finalResearch, Cutscene = rule.Value.Cutscene }),
             BuildFamily<ManufactureRuleFamily, ManufactureRule, RuntimeManufactureRule>(generation,
-                content.EquipmentProduction.Manufacture, rule => new(
+                manufacture, rule => new(
                     rule.Value.Category, rule.Value.Requirements, rule.Value.RequiredBaseFunctions,
                     rule.Value.Space, rule.Value.Time, rule.Value.Cost, rule.Value.Points,
                     rule.Value.Refund,
@@ -1086,8 +1094,6 @@ public static class RuntimeRuleLinker
             DeferStartingBaseKey("transfers", "the base's transfers are Phase 8 branch 9's (Base::load)");
             DeferStartingBaseKey("research", "the base's research projects are Phase 8 branch 9's (Base::load)");
             DeferStartingBaseKey("productions", "the base's productions are Phase 8 branch 9's (Base::load)");
-            DeferStartingBaseKey("inBattlescape", "a base in a battle is Phase 8 branch 6's (Base::load)");
-            DeferStartingBaseKey("retaliationTarget", "a base as the aliens' retaliation target is Phase 8 branch 6's (Base::load)");
 
             return new RuntimeStartingBaseTemplate(
                 variant,
@@ -1105,6 +1111,8 @@ public static class RuntimeRuleLinker
                 Latitude = YamlValueReader.ReadDouble(node, "lat", 0),
                 Name = node.TryGet("name", out var baseName) ? YamlValueReader.ReadString(baseName!) : string.Empty,
                 FakeUnderwater = Flag(node, "fakeUnderwater"),
+                InBattlescape = Flag(node, "inBattlescape"),
+                RetaliationTarget = Flag(node, "retaliationTarget"),
                 GlobalTemplates = templates,
             };
 

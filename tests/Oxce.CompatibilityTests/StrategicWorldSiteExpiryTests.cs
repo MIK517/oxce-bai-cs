@@ -118,8 +118,7 @@ public sealed class StrategicWorldSiteExpiryTests
             }
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        Assert.Throws<InvalidDataException>(() => campaign.Execute(new AdvanceCampaignTime(1)));
-        Assert.Equivalent(snapshot, campaign.Capture(), strict: true);
+        AssertTimeRefused(campaign, "Mission site deployment or despawn event weights exceed the supported range.");
     }
 
     [Fact]
@@ -197,7 +196,7 @@ public sealed class StrategicWorldSiteExpiryTests
             World = snapshot.World with { Ufos = [ufo with { OriginalWaypoint = null }] },
         }, content, new SplitMix64RandomSource(17));
         ((List<UfoSnapshot>)((CampaignWorld)unsafeCampaign.GetQuery<ICampaignWorldQuery>()!).Ufos)[0] =
-            ufo with { OriginalWaypoint = null };
+            ufo with { OriginalWaypoint = null, Hunting = false, Escorting = false };
         AssertTimeBlocked(unsafeCampaign, "A despawning mission site has a UFO follower with no original waypoint to return to.");
     }
 
@@ -235,7 +234,7 @@ public sealed class StrategicWorldSiteExpiryTests
     }
 
     [Fact]
-    public void ExistingSiteDespawnChoicesHaveAnAggregateWorkLimit()
+    public void AThousandSitesDespawnWithAThousandEventChoicesEach()
     {
         var weights = string.Join(", ", Enumerable.Range(0, 1000).Select(index => $"MISSING_{index}: 1"));
         var overlay = "alienDeployments:\n  - type: SITE_LARGE_EVENTS\n    markerName: STR_TERROR_SITE\n" +
@@ -252,7 +251,8 @@ public sealed class StrategicWorldSiteExpiryTests
             },
         };
         var campaign = CampaignState.Restore(snapshot, content, new MinimumChoices());
-        AssertTimeBlocked(campaign, "Mission site despawn checks exceed the supported work limit.");
+        AdvanceUnblocked(campaign, 1);
+        Assert.Empty(campaign.Capture().World.MissionSites);
     }
 
     private sealed class MinimumChoices : IStatefulRandomSource

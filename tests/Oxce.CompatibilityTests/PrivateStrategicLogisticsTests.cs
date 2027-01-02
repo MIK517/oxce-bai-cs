@@ -12,8 +12,8 @@ namespace Oxce.CompatibilityTests;
 [Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateStrategicLogisticsTests
 {
-    // Real mods run with the production forecast work bounds (branch 6 S3).
-    public PrivateStrategicLogisticsTests() => Oxce.Gameplay.Campaigns.World.CampaignWorld.ProductionWorkBounds = true;
+    // A day of a real mod costs too much with every five-second tick on a shadow (ADR 0058).
+    public PrivateStrategicLogisticsTests() => CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
 
     // A save holding a battle restores it (Phase 7 branch 2 S5); the campaign then holds for the battle.
     private static readonly string TacticalBattleBlocked = Oxce.Gameplay.Contracts.BattleHostReasons.BattleInProgress.Text;

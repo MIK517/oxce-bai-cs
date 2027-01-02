@@ -84,15 +84,13 @@ public sealed class StrategicWorldWaveChainTests
         Reload(content, campaign, 66, "immediate-ufo-chain.sav");
     }
 
-    [Theory]
-    [InlineData("STR_UFO_UNIQUE", "UFO unique IDs are exhausted or collide with a saved UFO.")]
-    [InlineData("STR_UFO", "UFO contact marker IDs are exhausted or collide with a saved UFO.")]
-    public void WholeChainReservesIdsBeforeAnyMutation(string counter, string reason)
+    [Fact]
+    public void AChainThatRunsOutOfNumbersIsRefusedWhole()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var snapshot = WaveSnapshot(content, "CHAIN_ufos").WithNextId(counter, int.MaxValue - 2);
+        var snapshot = WaveSnapshot(content, "CHAIN_ufos").WithNextId("STR_UFO_UNIQUE", int.MaxValue - 2);
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(66));
-        AssertTimeBlocked(campaign, reason);
+        AssertTimeRefused(campaign, OutOfRange("the half hour's tick"));
     }
 
     [Fact]
@@ -100,10 +98,23 @@ public sealed class StrategicWorldWaveChainTests
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var campaign = CampaignState.Restore(WaveSnapshot(content, "CHAIN_excessive"), content, new SplitMix64RandomSource(66));
-        var before = campaign.Capture();
-        var error = Assert.Throws<InvalidDataException>(() => campaign.Execute(new AdvanceCampaignTime(1)));
-        Assert.Equal("Immediate mission waves exceed the supported work limit.", error.Message);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        AssertTimeRefused(campaign, "Immediate mission waves exceed the supported work limit.");
+    }
+
+    [Fact]
+    public void TheWorkLimitHoldsForEachMissionAlone()
+    {
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+            alienMissions:
+              - type: CHAIN_long
+                waves: [{count: 2500, trajectory: TRAJ_PATROL, timer: 0}]
+            """);
+        var snapshot = WaveSnapshot(content, "CHAIN_long");
+        var mission = Assert.Single(snapshot.World.Missions) with { LiveUfos = 1 }; // Keeps the completed mission.
+        snapshot = snapshot with { World = snapshot.World with { Missions = [mission, mission with { Id = 5 }] } };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(66));
+        AdvanceOne(campaign);
+        Assert.Equal([1, 1], campaign.Capture().World.Missions.Select(static after => after.NextWave));
     }
 
     private static CampaignSnapshot WaveSnapshot(RuntimeContent content, string ruleId)

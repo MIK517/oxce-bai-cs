@@ -7,6 +7,9 @@ internal interface ICampaignEventScheduling
 {
     bool Schedule(string ruleId);
 
+    /// <summary>Why <see cref="Schedule"/> cannot take the event, or the campaign not hold one more; null for an event that no rule defines. For a command, which asks before its first change.</summary>
+    string? ScheduleReason(string ruleId);
+
     /// <summary>SavedGame::canSpawnInstantEvent and the popup (the debriefing's <c>btnOkClick</c>): runs the event's payload now unless research interrupted it; false for an interrupted or unknown event.</summary>
     bool SpawnInstant(string ruleId, CampaignState.TimeEffects effects);
 }
@@ -23,17 +26,6 @@ internal sealed partial class CampaignWorld : ICampaignEventScheduling
         registry.Operation<ICampaignEventScheduling>(this);
         registry.Timed(CampaignTimeTrigger.ThirtyMinutes, CampaignTimeOrder.ThirtyMinutesWorldEvents,
             "strategic event countdowns", AdvanceEvents);
-        // ADR 0035: an event payload (popped, or the despawn event of a site, even one born this tick) changes much of
-        // what the rest of the tick reads, so a half-hour tick where one can run executes its level on a shadow first
-        // and the rest is preflighted again there; a payload never runs on real state unstaged. Sites are born only by
-        // the waves of due missions, of missions generated earlier in the tick (the preflight's generated waves), or by
-        // the month's scripts.
-        registry.StagePoint(CampaignTimeTrigger.ThirtyMinutes, "event payloads", (_, highest) =>
-            highest >= CampaignTimeTrigger.ThirtyMinutes && (highest >= CampaignTimeTrigger.OneMonth ||
-                _events.Any(static e => e.Over || e.SpawnCountdown <= 30) ||
-                _sites.Any(static site => site.SecondsRemaining < 30 * 60) ||
-                _missions.Any(static mission => mission.SpawnCountdown <= 30) ||
-                _pass.GeneratedWaveMissions is { Count: > 0 }));
     }
 
     /// <summary>
@@ -59,11 +51,9 @@ internal sealed partial class CampaignWorld : ICampaignEventScheduling
     {
         if (!campaign.Content.RuntimeRules.Events.TryGet(ruleId, out var handle)) return false;
         var rule = campaign.Content.RuntimeRules.Events[handle].Value;
-        if (!WorldEventTiming.IsValid(rule.Timer, rule.TimerRandom)) throw new InvalidOperationException(EventTimerReason);
-        if (_events.Count >= MaximumScheduledEvents || _generatedEvents.GetValueOrDefault(ruleId) == int.MaxValue)
-            throw new InvalidOperationException(EventCapacityReason);
+        if (RangeReason(ruleId, rule) is { } reason) throw new UnsupportedTickException(reason);
         var countdown = WorldEventTiming.SpawnCountdown(rule.Timer, rule.TimerRandom, campaign.Random);
-        var generation = checked(_generatedEvents.GetValueOrDefault(ruleId) + 1);
+        var generation = _generatedEvents.GetValueOrDefault(ruleId) + 1;
         _events.Add(new GeoscapeEventSnapshot(ruleId, countdown)
         {
             PreservationKey = $"event:generated:{ruleId}:{generation}",
@@ -71,6 +61,16 @@ internal sealed partial class CampaignWorld : ICampaignEventScheduling
         _generatedEvents[ruleId] = generation;
         return true;
     }
+
+    // A tick asks for the population at its end, when the events that are over are gone.
+    string? ICampaignEventScheduling.ScheduleReason(string ruleId) =>
+        !campaign.Content.RuntimeRules.Events.TryGet(ruleId, out var handle) ? null
+        : RangeReason(ruleId, campaign.Content.RuntimeRules.Events[handle].Value) ??
+            (_events.Count >= MaximumScheduledEvents || _generatedEvents.Count >= MaximumScheduledEvents && !_generatedEvents.ContainsKey(ruleId) ? EventCapacityReason : null);
+
+    private string? RangeReason(string ruleId, RuntimeEventRule rule) =>
+        !WorldEventTiming.IsValid(rule.Timer, rule.TimerRandom) ? EventTimerReason
+        : _generatedEvents.GetValueOrDefault(ruleId) == int.MaxValue ? EventCapacityReason : null;
 
     private void ValidateEventHistory()
     {
@@ -98,83 +98,6 @@ internal sealed partial class CampaignWorld : ICampaignEventScheduling
 
     private bool IsEventInterrupted(RuntimeEventRule rule) =>
         rule.InterruptResearch.Length != 0 && campaign.HasCompletedResearch(rule.InterruptResearch);
-
-    private string? EventSchedulingReason(CampaignTimeTrigger highest)
-    {
-        if (highest < CampaignTimeTrigger.ThirtyMinutes) return null;
-        var rules = campaign.Content.RuntimeRules;
-        // Bound all reachable producer choices before any current-tick mutation or RNG.
-        // A day's research side effects are deduplicated per topic per base. Hourly fallback
-        // production acquires available staff before the base's deferred removal pass.
-        long maximumNew = 0;
-        foreach (var owner in campaign.BaseStates)
-        {
-            if (highest >= CampaignTimeTrigger.OneDay && owner.Research.Any(project =>
-                    (long)project.Spent + project.Assigned >= project.Cost))
-            {
-                foreach (var research in ResearchEventCandidates(owner))
-                {
-                    if (CheckEventProducer(research.SpawnedEvent, 1, ref maximumNew) is { } reason) return reason;
-                    foreach (var pair in research.Events)
-                        if (pair.Value > 0 && CheckEventProducer(pair.Key, 1, ref maximumNew) is { } weightedReason) return weightedReason;
-                }
-            }
-            if (highest < CampaignTimeTrigger.OneHour) continue;
-            var engineers = (long)owner.Engineers;
-            foreach (var transfer in owner.Transfers)
-                if (!transfer.Delivered && transfer.Hours <= 1 && transfer.Kind == CampaignTransferKind.Engineer)
-                    engineers += transfer.Quantity;
-            foreach (var production in owner.Productions) engineers += production.Assigned;
-            foreach (var production in owner.Productions)
-            {
-                var rule = rules.Manufacture[production.Rule].Value;
-                if (rule.Time <= 0) continue; // Existing production semantics make no units for a zero-time rule.
-                var work = production.IsFallback ? engineers : production.Assigned;
-                var count = ((long)production.Spent + work) / rule.Time - production.Spent / rule.Time;
-                if (!production.Infinite) count = Math.Min(count, (long)production.Amount - production.Spent / rule.Time);
-                if (count <= 0) continue;
-                foreach (var pair in rule.Events)
-                    if (pair.Value > 0 && CheckEventProducer(pair.Key, count, ref maximumNew) is { } reason) return reason;
-            }
-        }
-        // Each event choice above is counted, intentionally bounding every possible outcome.
-        // This only restricts near-limit workloads; ordinary workloads need no staging or rollback.
-        if ((long)_events.Count + maximumNew > MaximumScheduledEvents ||
-            (long)_generatedEvents.Count + maximumNew > MaximumScheduledEvents) return EventCapacityReason;
-        if (maximumNew != 0)
-            foreach (var count in _generatedEvents.Values)
-                if ((long)count + maximumNew > int.MaxValue) return EventCapacityReason;
-        return null;
-    }
-
-    private string? CheckEventProducer(string id, long count, ref long maximumNew)
-    {
-        var rules = campaign.Content.RuntimeRules;
-        if (!rules.Events.TryGet(id, out var handle)) return null;
-        var rule = rules.Events[handle].Value;
-        if (!WorldEventTiming.IsValid(rule.Timer, rule.TimerRandom)) return EventTimerReason;
-        maximumNew += count;
-        return null;
-    }
-
-    private IEnumerable<RuntimeResearchRule> ResearchEventCandidates(CampaignState.BaseState owner)
-    {
-        var rules = campaign.Content.RuntimeRules.Research;
-        var candidates = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var project in owner.Research)
-        {
-            if ((long)project.Spent + project.Assigned < project.Cost) continue;
-            candidates.Add(rules.GetExternalId(project.Rule));
-            var rule = rules[project.Rule].Value;
-            candidates.UnionWith(rule.GetOneFree);
-            // Earlier discoveries can change protected eligibility in this same daily handler.
-            foreach (var group in rule.GetOneFreeProtected) candidates.UnionWith(group.Topics);
-        }
-        // The research caller applies side effects only to completed projects and their chosen
-        // getOneFree topics, once per rule per base, in catalog order.
-        foreach (var rule in rules.Rules)
-            if (candidates.Contains(rule.Id)) yield return rule.Value;
-    }
 
     /// <summary>
     /// GeoscapeState::time30Minutes: every event counts down in order, and one whose time has come pops (its payload

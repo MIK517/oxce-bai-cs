@@ -29,6 +29,10 @@ public sealed record CraftLogisticsState(int Fuel, int Damage, string Status,
     public World.WorldTargetReference? Destination { get; init; }
     /// <summary>Craft::_takeoff: five-second ticks left before the craft actually leaves the base.</summary>
     public int Takeoff { get; init; }
+
+    /// <summary>Craft::setDestination's _takeoff of a craft at its base, in five-second ticks.</summary>
+    public const int TakeoffTicks = 60;
+
     /// <summary>Craft::_mission: the craft completed its mission and is heading home.</summary>
     public bool MissionComplete { get; init; }
     /// <summary>Craft::_interceptionOrder, shown by the interception list.</summary>
@@ -105,14 +109,6 @@ public static class CraftLogistics
     }
 
     /// <summary>Craft::getCraftStats speed, including installed craft-weapon bonuses.</summary>
-    public static int EffectiveSpeedMaximum(RuntimeCraftRule rule,
-        IReadOnlyList<CraftWeaponSnapshot?> weapons, RuntimeRuleCatalog rules)
-    {
-        if (!TryEffectiveSpeedMaximum(rule, weapons, rules, out var speed))
-            throw new OverflowException("Craft weapon speed bonuses exceed the supported range.");
-        return speed;
-    }
-
     public static bool TryEffectiveSpeedMaximum(RuntimeCraftRule rule,
         IReadOnlyList<CraftWeaponSnapshot?> weapons, RuntimeRuleCatalog rules, out int result)
     {
@@ -142,7 +138,10 @@ public static class CraftLogistics
         return range is >= int.MinValue and <= int.MaxValue;
     }
 
-    /// <summary>Geoscape shield stats include every installed weapon, even a disabled one.</summary>
+    /// <summary>
+    /// Geoscape shield stats include every installed weapon, even a disabled one. A capacity below 0 is one of 0, as <c>Craft::setShield</c>
+    /// holds the shield at 0 or more and nothing recharges up to such a capacity; false only for a sum past the range.
+    /// </summary>
     public static bool TryEffectiveGeoscapeShields(RuntimeCraftRule rule,
         IReadOnlyList<CraftWeaponSnapshot?> weapons, RuntimeRuleCatalog rules, out int capacity, out int recharge)
     {
@@ -157,7 +156,7 @@ public static class CraftLogistics
         }
         capacity = (int)Math.Clamp(maximum, 0, int.MaxValue);
         recharge = (int)Math.Clamp(rate, int.MinValue, int.MaxValue);
-        return maximum is >= 0 and <= int.MaxValue && rate is >= int.MinValue and <= int.MaxValue;
+        return IsSupportedValue(maximum) && rate is >= int.MinValue and <= int.MaxValue;
     }
 
     /// <summary>Craft::isDestroyed: damage reaches damageMax including installed-weapon bonuses.</summary>
@@ -202,15 +201,7 @@ public static class CraftLogistics
     public static bool TooManyItemsOnboard(CraftLogisticsState state, RuntimeCraftRule rule,
         RuntimeRuleCatalog rules)
     {
-        long maximumItems = rule.MaximumItems;
-        double maximumStorage = rule.MaximumStorageSpace;
-        foreach (var weapon in state.Weapons)
-        {
-            if (weapon is null) continue;
-            var bonus = rules.CraftWeapons.GetRequiredValue(weapon.RuleId);
-            maximumItems += bonus.BonusStats.GetValueOrDefault("maxItems");
-            maximumStorage += bonus.BonusStorageSpace;
-        }
+        var (maximumItems, maximumStorage) = ItemCapacity(rule, state.Weapons, rules);
         long quantity = 0;
         double size = 0;
         foreach (var pair in state.Items)
@@ -220,6 +211,48 @@ public static class CraftLogistics
         }
         return quantity > Math.Max(0, maximumItems) ||
             size > Math.Max(0, maximumStorage) + 0.05;
+    }
+
+    /// <summary>Craft::getMaxItemsRaw and getMaxStorageSpaceRaw.</summary>
+    private static (long Items, double Storage) ItemCapacity(RuntimeCraftRule rule, IEnumerable<CraftWeaponSnapshot?> weapons, RuntimeRuleCatalog rules)
+    {
+        long maximumItems = rule.MaximumItems;
+        double maximumStorage = rule.MaximumStorageSpace;
+        foreach (var weapon in weapons)
+        {
+            if (weapon is null) continue;
+            var bonus = rules.CraftWeapons.GetRequiredValue(weapon.RuleId);
+            maximumItems += bonus.BonusStats.GetValueOrDefault("maxItems");
+            maximumStorage += bonus.BonusStorageSpace;
+        }
+        return (maximumItems, maximumStorage);
+    }
+
+    /// <summary>
+    /// <c>CraftWeaponsState::lstWeaponsClick</c>: whether the craft still holds its load with <paramref name="weapons"/> in place of its own. Only a
+    /// capacity that the change touches is asked for, without the limits of the rule. <paramref name="crewSpace"/> and <paramref name="largeSoldiers"/> are its crew's.
+    /// </summary>
+    internal static bool HoldsItsLoadWith(CraftLogisticsState state, IReadOnlyList<CraftWeaponSnapshot?> weapons, int crewSpace, int largeSoldiers,
+        RuntimeCraftRule rule, RuntimeRuleCatalog rules)
+    {
+        var (before, after) = (RawEffectiveStats(rule, state.Weapons, rules), RawEffectiveStats(rule, weapons, rules));
+        if (after.Soldiers != before.Soldiers && after.Soldiers < crewSpace + state.Vehicles.Sum(vehicle => (long)(vehicle.SpaceOccupied ??
+            rules.Armors[rules.Items.GetRequiredValue(vehicle.RuleId).VehicleArmor!.Value].Value.SpaceOccupied))) return false;
+        if (after.Vehicles != before.Vehicles && after.Vehicles < state.Vehicles.Count + (long)largeSoldiers) return false;
+        var (itemsBefore, itemsAfter) = (ItemCapacity(rule, state.Weapons, rules), ItemCapacity(rule, weapons, rules));
+        long quantity = 0;
+        double size = 0;
+        foreach (var pair in state.Items)
+        {
+            var item = rules.Items.GetRequiredValue(pair.Key);
+            if (item.VehicleArmor is not null) continue;
+            quantity += pair.Value;
+            size += item.Size * pair.Value;
+        }
+        if (itemsAfter.Items != itemsBefore.Items && itemsAfter.Items < quantity) return false;
+        // AreSame of the reference's fmath.h: capacities that differ by rounding alone are the same.
+        var (one, other) = (itemsAfter.Storage, itemsBefore.Storage);
+        return Math.Abs(one - other) <= Math.Pow(2, -52) * Math.Max(1, Math.Max(Math.Abs(one), Math.Abs(other))) || one - size >= 0;
     }
 
     public static int EffectiveShieldMaximum(RuntimeCraftRule rule,
@@ -262,6 +295,10 @@ public static class CraftLogistics
         return new ReadOnlyDictionary<string, int>(items);
     }
 
+    /// <summary>
+    /// <c>Craft::getTotalItemStorageSize</c>. Clips that cannot be counted take no room: every use of the stores asks for the size, also a
+    /// query and a battle's end, which cannot be refused. The reference divides by zero there. What returns such clips to the stores is refused.
+    /// </summary>
     public static double StoredSize(CraftLogisticsState state, RuntimeRuleCatalog rules)
     {
         var size = state.Items.Sum(pair => rules.Items.GetRequiredValue(pair.Key).Size * pair.Value);
@@ -277,33 +314,47 @@ public static class CraftLogistics
             var rule = rules.CraftWeapons.GetRequiredValue(weapon.RuleId);
             size += rules.Items.GetRequiredValue(rule.Launcher).Size;
             if (rule.Clip.Length != 0)
-                size += rules.Items.GetRequiredValue(rule.Clip).Size * WeaponClipCount(weapon, rules);
+                size += rules.Items.GetRequiredValue(rule.Clip).Size * (CountedWeaponClips(weapon, rules) ?? 0);
         }
         return size;
     }
 
-    internal static int WeaponClipCount(CraftWeaponSnapshot weapon, RuntimeRuleCatalog rules)
+    internal static int WeaponClipCount(CraftWeaponSnapshot weapon, RuntimeRuleCatalog rules) =>
+        CountedWeaponClips(weapon, rules) ?? throw new InvalidDataException("Craft weapon clip divisor must be positive.");
+
+    private static int? CountedWeaponClips(CraftWeaponSnapshot weapon, RuntimeRuleCatalog rules)
     {
         var rule = rules.CraftWeapons.GetRequiredValue(weapon.RuleId);
         if (rule.Clip.Length == 0) return 0;
         var clip = rules.Items.GetRequiredValue(rule.Clip);
         var divisor = clip.ClipSize > 0 ? clip.ClipSize : rule.RearmRate;
-        if (divisor <= 0) throw new InvalidDataException("Craft weapon clip divisor must be positive.");
+        if (divisor <= 0) return null;
         return checked((int)Math.Floor((double)weapon.Ammo / divisor));
     }
 
+    /// <summary>The clips that a vehicle takes out of the stores and gives back, or an empty name for one that loads none.</summary>
     internal static (string Id, int Count) VehicleAmmunition(CraftVehicleSnapshot vehicle, RuntimeRuleCatalog rules)
     {
         var rule = rules.Items.GetRequiredValue(vehicle.RuleId);
-        if (rule.VehicleFixedAmmoSlot < 0) return ("", 0);
-        if (rule.VehicleFixedAmmoSlot >= rule.CompatibleAmmo.Count)
-            throw new InvalidDataException("Vehicle ammunition slot is outside the reference range.");
-        var ammunition = rule.CompatibleAmmo[rule.VehicleFixedAmmoSlot];
-        if (ammunition.Count == 0) return ("", 0);
-        var ammo = rules.Items[ammunition[0]].Value;
-        return (rules.Items.GetExternalId(ammunition[0]),
-            rule.ClipSize > 0 && ammo.ClipSize > 0 ? rule.ClipSize / ammo.ClipSize : ammo.ClipSize);
+        return VehicleClip(rule) is { } clip ? (rules.Items.GetExternalId(clip), VehicleClipsLoaded(rule, rules)) : ("", 0);
     }
+
+    /// <summary>
+    /// <c>RuleItem::getVehicleClipAmmo</c>: the ammunition of the vehicle's fixed slot, or null for none. The mod's check leaves a vehicle
+    /// no slot but 0 and -1.
+    /// </summary>
+    internal static RuleHandle<ItemRuleFamily>? VehicleClip(RuntimeItemRule rule) =>
+        rule.VehicleFixedAmmoSlot >= 0 && rule.VehicleFixedAmmoSlot < rule.CompatibleAmmo.Count &&
+        rule.CompatibleAmmo[rule.VehicleFixedAmmoSlot] is { Count: not 0 } ammunition ? ammunition[0] : null;
+
+    /// <summary><c>RuleItem::getVehicleClipSize</c>: the rounds of a full vehicle, the weapon's own where both it and its clip have a size, else the clip's.</summary>
+    internal static int VehicleClipSize(RuntimeItemRule rule, RuntimeRuleCatalog rules) =>
+        VehicleClip(rule) is { } clip && rules.Items[clip].Value.ClipSize is var rounds && (rounds <= 0 || rule.ClipSize <= 0) ? rounds : rule.ClipSize;
+
+    /// <summary><c>RuleItem::getVehicleClipsLoaded</c>: the clips that fill a vehicle, as many as the clip has rounds where the weapon has no size; none without ammunition.</summary>
+    internal static int VehicleClipsLoaded(RuntimeItemRule rule, RuntimeRuleCatalog rules) =>
+        VehicleClip(rule) is not { } clip ? 0 :
+        rules.Items[clip].Value.ClipSize is var rounds && rounds > 0 && rule.ClipSize > 0 ? rule.ClipSize / rounds : rounds;
 
     public static bool HasNegativeCapacity(CraftLogisticsState state, RuntimeCraftRule rule, RuntimeRuleCatalog rules)
         => HasNegativeCapacity(rule, state.Weapons, rules);
@@ -328,19 +379,22 @@ public static class CraftLogistics
         };
     }
 
-    /// <summary>Craft::setFuel, including excess item-fuel refunds after capacity changes.</summary>
+    /// <summary>
+    /// Craft::setFuel, including excess item-fuel refunds after capacity changes. <paramref name="between"/>: between two weapons of a slot, where
+    /// a tank below 0 is played as there, with a fuel of its size until the next weapon is mounted.
+    /// </summary>
     public static (CraftLogisticsState State, int FuelItemChange) SetFuel(
-        CraftLogisticsState state, RuntimeCraftRule rule, RuntimeRuleCatalog rules, int fuel)
+        CraftLogisticsState state, RuntimeCraftRule rule, RuntimeRuleCatalog rules, int fuel, bool between = false)
     {
         if (!TryEffectiveFuelMaximum(rule, state.Weapons, rules, out var maximum))
-            throw new OverflowException("Craft weapon bonuses exceed the supported fuel capacity range.");
-        return SetFuel(state, rule, maximum, fuel);
+            throw new SupportedRangeException("Craft weapon bonuses exceed the supported fuel capacity range.");
+        return SetFuel(state, rule, maximum, fuel, between);
     }
 
     private static (CraftLogisticsState State, int FuelItemChange) SetFuel(
-        CraftLogisticsState state, RuntimeCraftRule rule, int maximum, int fuel)
+        CraftLogisticsState state, RuntimeCraftRule rule, int maximum, int fuel, bool between = false)
     {
-        if (maximum < 0) throw new InvalidDataException("Craft maximum fuel cannot be negative.");
+        if (maximum < 0 && !between) throw new InvalidDataException("Craft maximum fuel cannot be negative.");
         var itemChange = 0;
         var excess = state.ExcessFuel;
         if (fuel > maximum && rule.RefuelItem is not null)
@@ -353,7 +407,7 @@ public static class CraftLogistics
                 excess = overflow % rule.RefuelRate;
             }
         }
-        fuel = Math.Clamp(fuel, 0, maximum);
+        fuel = Math.Min(Math.Max(fuel, 0), maximum);
         return (state.Fuel == fuel && state.ExcessFuel == excess ? state : state with { Fuel = fuel, ExcessFuel = excess }, itemChange);
     }
 
@@ -397,7 +451,10 @@ public static class CraftLogistics
     }
 
     public static CraftLogisticsState Arrive(CraftLogisticsState state, RuntimeCraftRule rule, RuntimeRuleCatalog rules,
-        double longitude, double latitude)
+        double longitude, double latitude) => Checkup(state, rule, rules) with { Longitude = longitude, Latitude = latitude };
+
+    /// <summary>Craft::checkup: what the craft needs first in its base, and which weapons wait for rounds.</summary>
+    internal static CraftLogisticsState Checkup(CraftLogisticsState state, RuntimeCraftRule rule, RuntimeRuleCatalog rules)
     {
         var weapons = state.Weapons.ToArray();
         var allFull = true;
@@ -409,11 +466,10 @@ public static class CraftLogistics
             weapons[i] = weapon with { Rearming = true };
             allFull = false;
         }
-        var fuelMaximum = EffectiveFuelMaximum(rule, weapons, rules);
+        // It only compares the capacity, so one past 32 bits needs no refusal here; burning and refuelling have one.
+        var fuelMaximum = RawEffectiveStats(rule, weapons, rules).Fuel;
         return state with
         {
-            Longitude = longitude,
-            Latitude = latitude,
             Weapons = Array.AsReadOnly(weapons),
             Status = state.Damage > 0 ? "STR_REPAIRS" : !allFull ? "STR_REARMING" : state.Fuel < fuelMaximum ? "STR_REFUELLING" : "STR_READY",
         };
@@ -468,7 +524,7 @@ public static class CraftLogistics
     private static int SupportedValue(long value)
     {
         if (!IsSupportedValue(value))
-            throw new OverflowException(ForecastLimits.CraftWeaponBonusesCapacityRange);
+            throw new SupportedRangeException(StrategicLimitReasons.CraftWeaponBonusesCapacityRange);
         return (int)value;
     }
 

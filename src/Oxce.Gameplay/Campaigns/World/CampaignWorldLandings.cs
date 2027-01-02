@@ -62,7 +62,7 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
         registry.Query<ICampaignMissionInfoQuery>(this);
         // Popups pause the geoscape; time runs again once every confirmation is answered.
         registry.Preflight(CampaignPreflightOrder.Landings, "landing confirmations",
-            (_, _, _) => _deploymentRequest is not null ? WorldCommandReasons.DeploymentRequestPending
+            _ => _deploymentRequest is not null ? WorldCommandReasons.DeploymentRequestPending
                 : _baseDefense is not null ? WorldCommandReasons.BaseDefenseOpen
                 : _landings.Count != 0 ? WorldCommandReasons.LandingConfirmationsOpen : null);
         registry.Command<AnswerLanding>(AnswerLanding);
@@ -330,8 +330,9 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
                     missionType = ufo.Status == UfoStatus.Crashed ? "STR_UFO_CRASH_RECOVERY" : "STR_UFO_GROUND_ASSAULT";
                     var underwater = rules.Campaign.Globe.Textures.TryGetValue(missionTexture, out var texture) && texture.FakeUnderwater;
                     deployment = underwater ? ufo.RuleId + "_UNDERWATER" : ufo.RuleId;
-                    var stats = rules.Ufos.GetRequiredValue(ufo.RuleId).StatsForRace(mission.Race);
-                    customDeploy = stats.CraftCustomDeployment;
+                    // The name alone, without the sum of the numbers, which a landing has no use for.
+                    var ufoRule = rules.Ufos.GetRequiredValue(ufo.RuleId);
+                    customDeploy = ufoRule.RaceBonus(mission.Race).CraftCustomDeployment is { Length: > 0 } custom ? custom : ufoRule.Stats.CraftCustomDeployment;
                     customMission = underwater ? deployment : "";
                     race = mission.Race;
                     break;
@@ -436,17 +437,7 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
                 break;
             default:
                 // Craft::setDestination(0): the craft patrols at half speed where it is.
-                owner.Crafts[index] = craft with
-                {
-                    Logistics = state with
-                    {
-                        Destination = null,
-                        Speed = maximum / 2,
-                        SpeedRadian = WorldGeometry.RadianSpeed(maximum / 2),
-                        SpeedLongitude = 0,
-                        SpeedLatitude = 0,
-                    },
-                };
+                owner.Crafts[index] = craft with { Logistics = SetDestination(state, maximum, null) };
                 break;
         }
         _landings.RemoveAt(0);

@@ -26,26 +26,14 @@ internal sealed partial class CampaignWorld
     private const string SiteUfoFollowerBoundary =
         "A despawning mission site has a UFO follower with no original waypoint to return to.";
 
+    private const string SiteUfoLiftReason = "The UFO of an expiring mission site already flies or is destroyed.";
+
     private void RegisterSiteOperations(CampaignCapabilityRegistry registry)
     {
         registry.Timed(CampaignTimeTrigger.OneHour, CampaignTimeOrder.HourWorldSiteDiscovery,
             "mission site discovery", DiscoverSiteHourly);
         registry.Timed(CampaignTimeTrigger.ThirtyMinutes, CampaignTimeOrder.ThirtyMinutesWorldSites,
             "mission site activity and expiry", AdvanceSites);
-    }
-
-    private string? SiteDiscoveryReason(CampaignTimeTrigger highest)
-    {
-        if (highest < CampaignTimeTrigger.OneHour) return null;
-        var first = true;
-        foreach (var site in _sites)
-        {
-            if (site.Detected) continue;
-            if (first) { first = false; continue; }
-            if (site.SecondsRemaining > int.MaxValue - 3600)
-                return "Mission site discovery postponement exceeds the supported timer range.";
-        }
-        return null;
     }
 
     private MissionSiteSnapshot? FirstSiteDiscoveredThisTick(CampaignTimeTrigger highest) =>
@@ -76,77 +64,6 @@ internal sealed partial class CampaignWorld
         });
     }
 
-    private string? SiteTimingReason(CampaignTimeTrigger highest)
-    {
-        if (highest < CampaignTimeTrigger.ThirtyMinutes || _sites.Count == 0 && _pass.SiteBirthIdChanges is not { Count: > 0 }) return null;
-        var rules = campaign.Content.RuntimeRules;
-        var counterChanges = new List<CustomCounterChange>();
-        if (_pass.SiteBirthIdChanges is not null)
-        {
-            counterChanges.AddRange(_pass.SiteBirthIdChanges);
-            _pass.SiteConversionCounterForecast = _pass.SiteBirthIdChanges.Select(static change => new CustomCounterForecast(change, false)).ToList();
-        }
-        var discovered = FirstSiteDiscoveredThisTick(highest);
-        long despawnWork = 0;
-        foreach (var site in _sites)
-        {
-            var mission = rules.AlienMissions.GetRequiredValue(site.MissionRuleId);
-            var deployment = rules.AlienDeployments.GetRequiredValue(site.DeploymentId);
-            var transition = WorldSiteTimer.Advance(SiteSecondsAfterDiscovery(site, discovered), SiteHasFollowers(site),
-                mission.DespawnEvenIfTargeted, deployment.Points, deployment.DespawnPenalty);
-            if (transition.ReturnFollowers)
-            {
-                foreach (var owner in campaign.BaseStates)
-                    foreach (var craft in owner.Crafts)
-                    {
-                        if (!FollowsSite(craft.Logistics.Destination, site)) continue;
-                        var state = craft.Logistics;
-                        if (!CraftLogistics.TryEffectiveSpeedMaximum(
-                                rules.Crafts[craft.Rule].Value, state.Weapons, rules, out _))
-                            return SpeedRangeReason;
-                    }
-            }
-            if (transition.Remove && site.UfoUniqueId != 0)
-            {
-                var ufo = _ufos.Find(candidate => candidate.UniqueId == site.UfoUniqueId);
-                if (ufo is not { Status: UfoStatus.IgnoreMe })
-                    return "Mission site UFO reactivation requires a dormant UFO.";
-                if (!TryLiftUfo(ufo, fromSite: true, out _, out _))
-                    return "Mission site UFO reactivation speed exceeds the supported range.";
-                if (UfoLiftTargetReason(ufo, highest, ref despawnWork) is { } liftReason) return liftReason;
-            }
-            if (transition.Remove)
-            {
-                despawnWork += 6 + 2L * deployment.DespawnEvents.Count;
-                if (despawnWork > MaximumWorldWork) return ForecastLimits.MissionSiteDespawnChecksWork;
-                if (SiteDespawnReason(deployment, SiteResearchAfter(site)) is { } despawnReason) return despawnReason;
-            }
-            if (transition.Remove)
-            {
-                var start = counterChanges.Count;
-                AddSiteCounterChanges(counterChanges, deployment);
-                for (var index = start; index < counterChanges.Count; index++)
-                    (_pass.SiteConversionCounterForecast ??= []).Add(new(counterChanges[index], true));
-            }
-        }
-        if (_pass.SiteBirthExpiryIncreases is not null)
-        {
-            counterChanges.AddRange(_pass.SiteBirthExpiryIncreases);
-            foreach (var change in _pass.SiteBirthExpiryIncreases) (_pass.SiteConversionCounterForecast ??= []).Add(new(change, false));
-        }
-        if (_pass.SiteBirthExpiryDecreases is not null)
-            foreach (var change in _pass.SiteBirthExpiryDecreases) (_pass.SiteConversionCounterForecast ??= []).Add(new(change, false));
-        if (highest >= CampaignTimeTrigger.OneHour && counterChanges.Count != 0)
-        {
-            HashSet<string> labels = new(StringComparer.Ordinal);
-            foreach (var change in counterChanges)
-                if (change.Name.Length != 0 && labels.Add(change.Name) &&
-                    ProductionCounterWorkReason(highest, ref despawnWork, ForecastLimits.MissionSiteCustomCounterForecastsWork) is { } reason)
-                    return reason;
-        }
-        return campaign.CustomCounters.CapacityReason(counterChanges, highest);
-    }
-
     private void AdvanceSites(CampaignState.TimeEffects effects)
     {
         if (_sites.Count == 0) return;
@@ -166,9 +83,7 @@ internal sealed partial class CampaignWorld
             }
             if (transition.Remove)
             {
-                // An earlier site's despawn payload may have used capacity reserved for this grant (staged: ADR 0035).
-                try { campaign.MissionResearch.Grant(deployment.UnlockedResearchOnDespawnId, site.DeploymentId); }
-                catch (InvalidOperationException error) { throw new InvalidDataException(error.Message, error); }
+                campaign.MissionResearch.Grant(deployment.UnlockedResearchOnDespawnId, site.DeploymentId);
                 counterChanges.Clear();
                 AddSiteCounterChanges(counterChanges, deployment);
                 foreach (var change in counterChanges) campaign.CustomCounters.Apply(change);
@@ -177,145 +92,46 @@ internal sealed partial class CampaignWorld
             ScoreUfoActivity(site.Position, transition.Score, rules);
             if (transition.Remove && site.UfoUniqueId != 0)
             {
-                var ufoIndex = _ufos.FindIndex(candidate => candidate.UniqueId == site.UfoUniqueId);
-                _ufos[ufoIndex] = LiftUfo(_ufos[ufoIndex], fromSite: true);
+                var ufoIndex = UfoIndex(site.UfoUniqueId);
+                // AlienMission::ufoLifting asserts on a flying and on a destroyed UFO; only a save can link one, or a landed or
+                // a crashed one (ADR 0045). A site names no UFO that is gone: ClearLinksToRemovedUfos, RemoveDestroyedUfos.
+                _ufos[ufoIndex] = ufoIndex < 0 ? throw new UnsupportedTickException(SiteUfoLiftReason) : _ufos[ufoIndex].Status switch
+                {
+                    UfoStatus.IgnoreMe or UfoStatus.Landed => LiftUfo(_ufos[ufoIndex], fromSite: true),
+                    UfoStatus.Crashed => WorldCrashedUfo.Lifted(_ufos[ufoIndex]),
+                    _ => throw new UnsupportedTickException(SiteUfoLiftReason),
+                };
             }
             if (transition.Remove)
             {
                 for (var ufoIndex = 0; ufoIndex < _ufos.Count; ufoIndex++)
                     if (FollowsSite(_ufos[ufoIndex].Destination, site))
+                    {
+                        // Target::~Target leaves such a UFO heading for the deleted site (ADR 0045).
+                        if (_ufos[ufoIndex].OriginalWaypoint is null) throw new UnsupportedTickException(SiteUfoFollowerBoundary);
                         _ufos[ufoIndex] = RestoreUfoOriginalWaypoint(_ufos[ufoIndex]);
+                    }
                 _sites.RemoveAt(index);
             }
             else _sites[index++] = site with { SecondsRemaining = transition.SecondsRemaining };
         }
     }
 
-    private bool SiteExpiresThisTick(MissionSiteSnapshot site, CampaignTimeTrigger highest)
-    {
-        if (highest < CampaignTimeTrigger.ThirtyMinutes || site.SecondsRemaining >= 30 * 60 ||
-            highest >= CampaignTimeTrigger.OneHour && !site.Detected) return false;
-        var key = (site.DeploymentId, site.Id, highest);
-        if (_pass.SiteExpiryForecast.TryGetValue(key, out var expires)) return expires;
-        var rule = campaign.Content.RuntimeRules.AlienMissions[
-            campaign.Content.RuntimeRules.AlienMissions.GetRequired(site.MissionRuleId)].Value;
-        // SiteFollowerWorkReason reserves one site/follower pass. Dormant UFO
-        // projections revisit sites, so reuse that proof within this preflight.
-        expires = rule.DespawnEvenIfTargeted || !SiteHasFollowers(site);
-        _pass.SiteExpiryForecast.Add(key, expires);
-        return expires;
-    }
-
-    private string? PrepareBeforeHuntingSiteCounters(CampaignTimeTrigger highest, ref long work)
-    {
-        if (_pass.BeforeHuntingSiteCounterForecast is not null) return null;
-        const string reason = ForecastLimits.MissionSiteMarkerForecastsWork;
-        var forecasts = new List<CustomCounterForecast>();
-        if (highest >= CampaignTimeTrigger.ThirtyMinutes)
-        {
-            long followers = _ufos.Count + 1L;
-            work += campaign.BaseStates.Count;
-            foreach (var owner in campaign.BaseStates) followers += owner.Crafts.Count + 1L;
-            work += followers * _sites.Count;
-            if (work > MaximumWorldWork) return reason;
-            var changes = new List<CustomCounterChange>(6);
-            foreach (var site in _sites)
-            {
-                if (!SiteExpiresThisTick(site, highest)) continue;
-                work += 12; // Six fields plus their ordered forecast copies.
-                if (work > MaximumWorldWork) return reason;
-                changes.Clear();
-                var rules = campaign.Content.RuntimeRules;
-                AddSiteCounterChanges(changes, rules.AlienDeployments.GetRequiredValue(site.DeploymentId));
-                foreach (var change in changes) forecasts.Add(new(change, true));
-            }
-            work += (_pass.SiteBirthExpiryIncreases?.Count ?? 0) + (long)(_pass.SiteBirthExpiryDecreases?.Count ?? 0);
-            if (work > MaximumWorldWork) return reason;
-            if (_pass.SiteBirthExpiryIncreases is not null)
-                foreach (var change in _pass.SiteBirthExpiryIncreases) forecasts.Add(new(change, false));
-            if (_pass.SiteBirthExpiryDecreases is not null)
-                foreach (var change in _pass.SiteBirthExpiryDecreases) forecasts.Add(new(change, false));
-        }
-        _pass.BeforeHuntingSiteCounterForecast = forecasts;
-        return null;
-    }
-
     /// <summary>
-    /// A late hunting birth after a decrease of its marker's counter can draw the identity of a target born earlier in the tick
-    /// (a newborn site or base, or a craft the production completes): the tick is marked and the allocation's check decides
-    /// on a shadow (S16c, ADR 0045).
+    /// A site whose UFO a debriefing or the end of a retaliation took away names none from then on, as after a load. Only a save
+    /// can link a UFO that they take; the reference keeps a pointer to the deleted one.
     /// </summary>
-    private string? LateHuntingMarkerReason(string marker, CampaignTimeTrigger highest, ref long work)
+    private void ClearLinksToRemovedUfos()
     {
-        const string workReason = ForecastLimits.MissionSiteMarkerForecastsWork;
-        if (PrepareBeforeHuntingSiteCounters(highest, ref work) is { } reason) return reason;
-        work += 2L * _pass.BeforeHuntingSiteCounterForecast!.Count;
-        if (work > MaximumWorldWork) return workReason;
-        if (!_pass.BeforeHuntingSiteCounterForecast.Any(forecast => forecast.Change.Name == marker && !forecast.Change.Increase))
-            return null;
-        if (_pass.EarlyLiveWorldMarkers?.Contains(marker) == true) return MarkSharedMarkerIdentity();
-        if (ProductionCounterWorkReason(highest, ref work, workReason) is { } decreaseWork) return decreaseWork;
-        return campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1 ? MarkSharedMarkerIdentity() : null;
-    }
-
-    private string? SiteDespawnReason(RuntimeAlienDeploymentRule deployment, IReadOnlySet<string>? researchAfterGrant = null)
-    {
-        var rules = campaign.Content.RuntimeRules;
-        // No ordered forecast of the grant (the research forecast was left to a shadow run): the payload runs there (S16d).
-        if (researchAfterGrant is null && campaign.BaseStates.Count != 0 && rules.Research.TryGet(deployment.UnlockedResearchOnDespawnId, out _))
-            MarkSiteResearch();
-        // The despawn event's payload runs inside the half-hour level, staged (ADR 0035); only its weights are checked here.
-        _ = WorldAlienMissionGeneration.Total(deployment.DespawnEvents);
-        return null;
+        for (var index = 0; index < _sites.Count; index++)
+            if (_sites[index].UfoUniqueId != 0 && UfoIndex(_sites[index].UfoUniqueId) < 0) _sites[index] = _sites[index] with { UfoUniqueId = 0 };
     }
 
     /// <summary>The site's despawn event: AlienDeployment::chooseDespawnEvent, then an instant event.</summary>
     private void SpawnSiteDespawnEvent(RuntimeAlienDeploymentRule deployment, CampaignState.TimeEffects effects) =>
-        SpawnInstantEvent(WorldAlienMissionGeneration.Choose(deployment.DespawnEvents, campaign.Random), effects);
-
-    private string? SiteUfoRepairReason(CampaignTimeTrigger highest)
-    {
-        if (highest < CampaignTimeTrigger.ThirtyMinutes || _ufos.Count == 0) return null;
-        long work = 0;
-        foreach (var site in _sites)
-        {
-            if (!SiteExpiresThisTick(site, highest)) continue;
-            work += _ufos.Count;
-            if (work > MaximumWorldWork) return ForecastLimits.MissionSiteUfoFollowerRepairWork;
-            foreach (var ufo in _ufos)
-                if (FollowsSite(ufo.Destination, site) && ufo.OriginalWaypoint is null)
-                    return SiteUfoFollowerBoundary;
-        }
-        return null;
-    }
-
-    private string? SiteFollowerWorkReason(CampaignTimeTrigger highest)
-    {
-        if (highest < CampaignTimeTrigger.ThirtyMinutes || _sites.Count == 0) return null;
-        long followers = _ufos.Count + 1L;
-        foreach (var owner in campaign.BaseStates) followers += owner.Crafts.Count;
-        return followers * _sites.Count > MaximumWorldWork
-            ? ForecastLimits.MissionSiteFollowerLookupsWork : null;
-    }
+        SpawnInstantEvent(WorldAlienMissionGeneration.Choose(deployment.DespawnEvents, campaign.Random, MissionSiteWeightsReason), effects);
 
     internal static UfoSnapshot RestoreUfoOriginalWaypoint(UfoSnapshot ufo) => WorldHunting.Restore(ufo);
-
-    // Pure forecast for handlers that run after the half-hour site loop: ten-minute
-    // base detection, five-second flight and craft interception/deployment guards.
-    private UfoSnapshot UfoAfterTimedTransitions(UfoSnapshot ufo, CampaignTimeTrigger highest)
-    {
-        ufo = WorldCrashedUfo.FiveSeconds(highest >= CampaignTimeTrigger.ThirtyMinutes ? WorldCrashedUfo.HalfHour(ufo) : ufo);
-        if (highest < CampaignTimeTrigger.ThirtyMinutes) return ufo;
-        if (ufo.Status != UfoStatus.IgnoreMe && ufo.Destination?.Kind != WorldTargetKind.MissionSite) return ufo;
-        foreach (var site in _sites)
-        {
-            if (!SiteExpiresThisTick(site, highest)) continue;
-            if (ufo.Status == UfoStatus.IgnoreMe && site.UfoUniqueId == ufo.UniqueId &&
-                TryLiftUfo(ufo, fromSite: true, out var lifted, out _)) ufo = lifted;
-            if (FollowsSite(ufo.Destination, site)) ufo = RestoreUfoOriginalWaypoint(ufo);
-        }
-        return ufo;
-    }
 
     private bool SiteHasFollowers(MissionSiteSnapshot site)
     {
@@ -337,12 +153,6 @@ internal sealed partial class CampaignWorld
         if (deployment.DecreaseCounterAll.Length != 0) changes.Add(new(deployment.DecreaseCounterAll, false));
     }
 
-    private bool ReturnsFromSiteBeforeMovement(WorldTargetReference destination, CampaignTimeTrigger highest) =>
-        _sites.Any(site => FollowsSite(destination, site) && site.SecondsRemaining < 30 * 60 &&
-            !(highest >= CampaignTimeTrigger.OneHour && !site.Detected) &&
-            campaign.Content.RuntimeRules.AlienMissions[
-                campaign.Content.RuntimeRules.AlienMissions.GetRequired(site.MissionRuleId)].Value.DespawnEvenIfTargeted);
-
     private void ReturnSiteCraftFollowers(MissionSiteSnapshot site)
     {
         var rules = campaign.Content.RuntimeRules;
@@ -353,8 +163,8 @@ internal sealed partial class CampaignWorld
                 if (craft.Logistics is not { } state || !FollowsSite(state.Destination, site)) continue;
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value,
                         state.Weapons, rules, out var speed))
-                    throw new UnsupportedTickException("Mission site follower speed changed after world preflight.");
-                owner.Crafts[index] = craft with { Logistics = SetDestination(state, speed, BaseReference(owner)) with { Status = state.Status } };
+                    throw new UnsupportedTickException(SpeedRangeReason);
+                owner.Crafts[index] = craft with { Logistics = SetDestination(state, speed, BaseReference(owner)) };
             }
     }
 }

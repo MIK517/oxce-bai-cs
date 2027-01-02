@@ -45,14 +45,14 @@ public sealed class StrategicWorldDailyResearchProductionScoreTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    public void UnsafeProductionOrUnguaranteedOffsetStillRefusesTheWholeTick(int mode)
+    public void AScorePastTheRangeRefusesOnlyTheTickWhoseResearchLeadsToIt(int mode)
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = Content(mode, false);
         var initial = Snapshot(content, 17, mode);
-        AssertTimeBlocked(CampaignState.Restore(initial with
-        { Bases = [initial.Bases[0] with { Productions = [initial.Bases[0].Productions[0] with { Assigned = 5, Amount = 5 }] }] }, content, new SplitMix64RandomSource(17)),
-            "Research and production scores exceed the supported range.");
+        bool AtTheEnd(CampaignSnapshot after) => after.ResearchScores[^1] == (mode == 0 ? int.MaxValue : int.MinValue);
+        AssertTimeRefusedByItsDraws(content, initial with
+        { Bases = [initial.Bases[0] with { Productions = [initial.Bases[0].Productions[0] with { Assigned = 5, Amount = 5 }] }] }, OutOfRange("the day's tick"), AtTheEnd);
         content = Content(mode, false, uncertainOffset: true);
         initial = Snapshot(content, 17, mode);
         initial = initial with
@@ -60,8 +60,7 @@ public sealed class StrategicWorldDailyResearchProductionScoreTests
             Bases = [initial.Bases[0] with
             { Productions = [new("UNCERTAIN_OFFSET", 4, 0, 4, false, false, false, new Dictionary<string, int>()), new("SCORE_OUTPUT", 6, 0, 6, false, false, false, new Dictionary<string, int>())] }],
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Research and production scores exceed the supported range.");
+        AssertTimeRefusedByItsDraws(content, initial, OutOfRange("the day's tick"), AtTheEnd);
     }
 
     internal static RuntimeContent Content(int mode, bool stopped, bool uncertainOffset = false, bool withSite = false) =>

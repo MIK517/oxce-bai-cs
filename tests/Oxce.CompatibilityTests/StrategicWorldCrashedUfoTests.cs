@@ -117,7 +117,7 @@ public sealed class StrategicWorldCrashedUfoTests
         var content = Load();
         var snapshot = Snapshot(content, 1, half: true);
         snapshot = snapshot with { World = snapshot.World with { Missions = [snapshot.World.Missions[0] with { LiveUfos = 0 }] } };
-        AssertTimeBlocked(Restore(content, snapshot), "Destroyed UFO count exceeds its mission's live count.");
+        AssertTimeBlocked(Restore(content, snapshot), "A destroyed UFO has no live mission count to release.");
     }
 
     [Fact]
@@ -140,24 +140,6 @@ public sealed class StrategicWorldCrashedUfoTests
         Assert.DoesNotContain("futureCrash", rewritten, StringComparison.Ordinal);
         var again = TestFixtures.LoadLogisticsSave(rewritten, content, 40);
         Assert.DoesNotContain("futureCrash", OxceSaveAdapter.EmitLoadedCampaign(again.Campaign.Capture(), again.Source), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void CrashDeletionForecastWorkIsBoundedBeforeMutation()
-    {
-        var content = Load();
-        var snapshot = Snapshot(content, 1, half: true);
-        var source = snapshot.World.Ufos[0];
-        snapshot = snapshot with
-        {
-            World = snapshot.World with
-            {
-                Missions = [.. Enumerable.Range(1, 1001).Select(id =>
-                new AlienMissionSnapshot(id, "MISSION_SCOUT", "REGION", "RACE_A", 1, 0, 9000, id == 4 ? 1000 : 0, -1))],
-                Ufos = [.. Enumerable.Range(1, 1000).Select(id => source with { UniqueId = id, Id = id, CrashId = id })]
-            }
-        };
-        AssertTimeBlocked(Restore(content, snapshot), "Destroyed UFO cleanup exceeds the supported work limit.");
     }
 
     [Fact]

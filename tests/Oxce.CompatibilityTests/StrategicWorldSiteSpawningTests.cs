@@ -100,7 +100,7 @@ public sealed class StrategicWorldSiteSpawningTests
     {
         var content = Load();
         var campaign = CampaignState.Restore(Snapshot(content, mission), content, new QuarterChoices());
-        AssertTimeBlocked(campaign, "Direct mission site duration is outside the supported range.");
+        AssertTimeBlocked(campaign, "Mission site duration is outside the supported range.");
     }
 
     [Theory]
@@ -113,7 +113,7 @@ public sealed class StrategicWorldSiteSpawningTests
         if (marker) snapshot = snapshot.WithNextId("DIRECT_MARKER", int.MaxValue - 1);
         else snapshot = snapshot with { Regions = [snapshot.Regions[0] with { ActivityAlien = [int.MaxValue - 10] }] };
         var campaign = CampaignState.Restore(snapshot, content, new QuarterChoices());
-        AssertTimeBlocked(campaign, marker ? "Mission site marker IDs are exhausted or collide with a saved target." :
+        AssertTimeBlocked(campaign, marker ? OutOfRange("the half hour's tick") :
             "UFO alien activity exceeds the supported range.");
     }
 
@@ -190,16 +190,63 @@ public sealed class StrategicWorldSiteSpawningTests
     }
 
     [Theory]
-    [InlineData("SITE_MISSING_TEXTURE")]
-    [InlineData("SITE_OVERFLOW_WEIGHTS")]
-    public void MalformedTerrainChoicesFailBeforeTickMutation(string region)
+    [InlineData("SITE_MISSING_TEXTURE", "Mission site texture 99 does not exist.")]
+    [InlineData("SITE_OVERFLOW_WEIGHTS", "Mission site deployment or despawn event weights exceed the supported range.")]
+    public void MalformedTerrainChoicesFailBeforeTickMutation(string region, string reason)
     {
         var content = Load();
         var campaign = CampaignState.Restore(Snapshot(content, "DIRECT_TERRAIN", region: region),
             content, new QuarterChoices());
-        var before = campaign.Capture();
-        Assert.Throws<InvalidDataException>(() => campaign.Execute(new AdvanceCampaignTime(1)));
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        AssertTimeRefused(campaign, reason);
+    }
+
+    [Theory]
+    [InlineData("deployment", "Mission site deployment MISSING_DEPLOY does not exist.")]
+    [InlineData("trajectory", "Direct mission site wave counters or trajectory are invalid.")]
+    [InlineData("timer", "Direct mission site wave counters or trajectory are invalid.")]
+    public void ASiteWaveWhoseRulesCannotBeFollowedIsRefused(string fault, string reason)
+    {
+        var overlay = "globe:\n  textures:\n    - {id: 36, deployments: {" + (fault == "deployment" ? "MISSING_DEPLOY" : "DIRECT_DEPLOY") + ": 1}}\n" +
+            "regions:\n  - type: SITE_FAULT_REGION\n    missionZones:\n      - [[10, 10, 5, 5, 36]]\n" +
+            "alienMissions:\n  - type: DIRECT_FAULT\n    objective: 3\n    spawnZone: 0\n    waves:\n" +
+            $"      - {{ufo: UNKNOWN_DIRECT_UFO, count: 1, trajectory: {(fault == "trajectory" ? "MISSING_TRAJECTORY" : "DIRECT_SITE")}, timer: 0, objective: true}}\n" +
+            $"      - {{ufo: UNKNOWN_DIRECT_UFO, count: 1, trajectory: DIRECT_SITE, timer: {(fault == "timer" ? "4294967280" : "3000")}, objective: true}}\n";
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-spawn.rul"], extraRules: overlay);
+        AssertTimeRefused(CampaignState.Restore(Snapshot(content, "DIRECT_FAULT", region: "SITE_FAULT_REGION"), content, new QuarterChoices()), reason);
+    }
+
+    [Theory]
+    [InlineData(99_999)]
+    [InlineData(100_000)]
+    public void ASiteBeyondAHundredThousandIsRefused(int sites)
+    {
+        var content = Load();
+        var initial = Snapshot(content, "DIRECT_OVERRIDE").WithNextId("DIRECT_MARKER", 1_000_000);
+        initial = initial with
+        {
+            World = initial.World with
+            {
+                MissionSites = [.. Enumerable.Range(1, sites).Select(static id =>
+                    new MissionSiteSnapshot(id, "DIRECT_OVERRIDE", "DIRECT_DEPLOY", "RACE_A", 1.5, 1.2, 360_000) { Detected = true })],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
+        var blocked = campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<CampaignActionBlocked>().Select(static item => item.Reason);
+        Assert.Equal(sites < 100_000 ? [] : ["World mission site population exceeds the supported limit."], blocked);
+        Assert.Equal(100_000, campaign.Capture().World.MissionSites.Count);
+    }
+
+    [Fact]
+    public void ASiteWhoseMissionCounterNumberASiteOfItsMarkerHoldsIsRefused()
+    {
+        var content = LoadUfoNamespaceSite("ALIEN_MISSIONS", "");
+        var initial = Snapshot(content, "DIRECT_UFO_NAMESPACE").WithNextId("ALIEN_MISSIONS", 7);
+        initial = initial with
+        {
+            World = initial.World with
+            { MissionSites = [new MissionSiteSnapshot(7, "DIRECT_UFO_NAMESPACE", "UFO_NAMESPACE_SITE", "RACE_A", 1.0, 1.0, 100_000)] },
+        };
+        AssertTimeRefused(CampaignState.Restore(initial, content, new QuarterChoices()), IdentityHeld("ALIEN_MISSIONS", 7));
     }
 
     [Fact]
@@ -218,7 +265,7 @@ public sealed class StrategicWorldSiteSpawningTests
     }
 
     [Fact]
-    public void WeightedTailIsReachableAndItsScoreIsReservedBeforeAnyDraw()
+    public void TheWeightedTailIsReachableAndOnlyItsScoreIsOutOfRange()
     {
         var content = Load();
         var campaign = CampaignState.Restore(Snapshot(content, "DIRECT_TERRAIN"), content, new QuarterChoices(true));
@@ -228,8 +275,10 @@ public sealed class StrategicWorldSiteSpawningTests
         Assert.Equal(12600, after.World.MissionSites[0].SecondsRemaining);
         var snapshot = Snapshot(content, "DIRECT_TERRAIN");
         snapshot = snapshot with { Regions = [snapshot.Regions[0] with { ActivityAlien = [int.MaxValue - 5] }] };
-        var blocked = CampaignState.Restore(snapshot, content, new QuarterChoices());
-        AssertTimeBlocked(blocked, "UFO alien activity exceeds the supported range.");
+        AssertTimeBlocked(CampaignState.Restore(snapshot, content, new QuarterChoices(true)), "UFO alien activity exceeds the supported range.");
+        campaign = CampaignState.Restore(snapshot, content, new QuarterChoices());
+        AdvanceOne(campaign);
+        Assert.Equal("DIRECT_DEPLOY", Assert.Single(campaign.Capture().World.MissionSites).DeploymentId);
     }
 
     private sealed class QuarterChoices(bool maximum = false) : IStatefulRandomSource
@@ -369,7 +418,7 @@ public sealed class StrategicWorldSiteSpawningTests
     }
 
     [Fact]
-    public void UnreachableDeploymentTableEntriesStillConsumeBoundedPreflightWork()
+    public void AThousandWavesOfATableWithoutWeightsMakeNoSite()
     {
         var weights = string.Join(", ", Enumerable.Range(0, 1000).Select(index => $"MISSING_{index}: 0"));
         var overlay = $"globe:\n  textures:\n    - {{id: 36, deployments: {{{weights}}}}}\n" +
@@ -379,7 +428,8 @@ public sealed class StrategicWorldSiteSpawningTests
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-spawn.rul"], extraRules: overlay);
         var campaign = CampaignState.Restore(Snapshot(content, "DIRECT_LARGE_EMPTY", region: "SITE_LARGE_EMPTY"),
             content, new QuarterChoices());
-        AssertTimeBlocked(campaign, "Direct mission site creation exceeds the supported work limit.");
+        AdvanceOne(campaign);
+        Assert.Empty(campaign.Capture().World.MissionSites);
     }
 
     [Fact]
@@ -414,24 +464,51 @@ public sealed class StrategicWorldSiteSpawningTests
     }
 
     [Theory]
-    [InlineData("STR_UFO", "", "Mission site marker is another kind of target's type name.")]
-    [InlineData("STR_BASE", "", "Mission site marker is another kind of target's type name.")]
-    [InlineData("STR_WAY_POINT", "", "Mission site marker is another kind of target's type name.")]
-    [InlineData("STR_ALIEN_TERROR", "", "Mission site marker is another kind of target's type name.")]
-    [InlineData("DIRECT_MARKER", "decreaseCounterAll: STR_UFO_UNIQUE", "Direct mission site counters would reuse the identity of a living UFO.")]
-    [InlineData("DIRECT_MARKER", "decreaseCounterDespawn: STR_UFO", "Direct mission site counters would reuse the identity of a living UFO.")]
-    [InlineData("DIRECT_MARKER", "decreaseCounterFailure: STR_UFO_UNIQUE", "Direct mission site counters would reuse the identity of a living UFO.")]
-    public void ASiteWhoseMarkerOrCountersTouchTheTargetKindsOrUfoIdentitiesIsRefused(string marker, string counters, string reason)
+    [InlineData("STR_UFO")]
+    [InlineData("STR_BASE")]
+    [InlineData("STR_WAY_POINT")]
+    [InlineData("STR_ALIEN_TERROR")]
+    public void ASiteWhoseMarkerIsAnotherKindOfTargetIsRefused(string marker)
     {
-        // Craft::load reads a saved destination of a kind's type name as that kind, and a decrease of the UFO identity
-        // counters repeats a living UFO's identity (decided, ADR 0045, S16a); the other uses of the UFO ID counters run on a
-        // shadow (S16b, below).
-        var overlay = $"alienDeployments:\n  - {{type: UFO_NAMESPACE_SITE, markerName: {marker}, duration: [0, 0], {counters}}}\n" +
-            "alienMissions:\n  - type: DIRECT_UFO_NAMESPACE\n    objective: 3\n    spawnZone: 0\n" +
-            "    waves: [{ufo: UFO_NAMESPACE_SITE, count: 1, trajectory: DIRECT_SITE, timer: 3000, objective: true}]\n";
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-spawn.rul"], extraRules: overlay);
-        var campaign = CampaignState.Restore(Snapshot(content, "DIRECT_UFO_NAMESPACE"), content, new QuarterChoices());
-        AssertTimeBlocked(campaign, reason);
+        // Craft::load reads a saved destination of a kind's type name as that kind (decided, ADR 0045, S16a).
+        var content = LoadUfoNamespaceSite(marker, "");
+        AssertTimeBlocked(CampaignState.Restore(Snapshot(content, "DIRECT_UFO_NAMESPACE"), content, new QuarterChoices()),
+            "Mission site marker is another kind of target's type name.");
+    }
+
+    [Theory]
+    [InlineData("decreaseCounterAll: STR_UFO_UNIQUE", "STR_UFO_UNIQUE")]
+    [InlineData("decreaseCounterDespawn: STR_UFO", "STR_UFO")]
+    [InlineData("decreaseCounterFailure: STR_UFO_UNIQUE", "STR_UFO_UNIQUE")]
+    public void ASiteThatDecreasesACounterOfTheUfoIdentitiesPlays(string counters, string counter)
+    {
+        // Only a UFO that draws the number of a living one is refused (AWaveUfoWhoseNumberADecreaseRepeatsIsRefusedWhereItIsBorn).
+        var content = LoadUfoNamespaceSite("DIRECT_MARKER", counters);
+        var campaign = CampaignState.Restore(Snapshot(content, "DIRECT_UFO_NAMESPACE").WithNextId(counter, 5), content, new QuarterChoices());
+        AdvanceOne(campaign);
+        Assert.Equal(4, campaign.Capture().NextIds[counter]);
+        Reload(content, campaign, 17, "direct-site-ufo-decrease.sav");
+    }
+
+    [Fact]
+    public void AWaveUfoWhoseNumberADecreaseRepeatsIsRefusedWhereItIsBorn()
+    {
+        var content = LoadUfoNamespaceSite("DIRECT_MARKER", "decreaseCounterAll: STR_UFO_UNIQUE");
+        var initial = Snapshot(content, "DIRECT_UFO_NAMESPACE").WithNextId("STR_UFO_UNIQUE", 2);
+        initial = initial with
+        {
+            World = initial.World with
+            {
+                Missions = [.. initial.World.Missions,
+                    new AlienMissionSnapshot(5, "MISSION_SCOUT", "REGION", "RACE_A", 0, 0, 60, 0, -1),
+                    new AlienMissionSnapshot(6, "DIRECT_UFO_NAMESPACE", "SITE_SPAWN_REGION", "RACE_A", 1, 1, 100000, 1, -1)],
+                Ufos = [new UfoSnapshot(1, "UFO_SCOUT", 6, "DIRECT_SITE", 0, 1.0, 1.0, UfoStatus.Flying, WorldAltitudes.High) { Id = 5 }],
+            },
+        };
+        var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
+        AdvanceUnblocked(campaign, 360);
+        Assert.Equal(1, campaign.Capture().NextIds["STR_UFO_UNIQUE"]);
+        AssertTimeBlocked(campaign, "A new STR_UFO_UNIQUE identity 1 is already held by another UFO.");
     }
 
     private static RuntimeContent LoadUfoNamespaceSite(string marker, string counters) => StrategicReadinessTestContent.Load(
@@ -449,8 +526,7 @@ public sealed class StrategicWorldSiteSpawningTests
     [InlineData("DIRECT_MARKER", "decreaseCounterAll: STR_CRASH_SITE", "STR_CRASH_SITE", 4)]
     public void ASiteInTheIdNamespaceOfUfosRunsOnAShadowAndReloads(string marker, string counters, string counter, int expected)
     {
-        // The forecast reserves the site's identities apart from the UFOs' (the reference draws both from one counter), so
-        // the tick is marked and a shadow plays it (S16b). The counter starts at 5: the site's draw or the increase moves it
+        // The site and the UFOs draw their identities from one counter, as in the reference (S16b). The counter starts at 5: the site's draw or the increase moves it
         // to 6, the decrease to 4 (SavedGame::increaseCustomCounter, decreaseCustomCounter).
         var content = LoadUfoNamespaceSite(marker, counters);
         var campaign = CampaignState.Restore(Snapshot(content, "DIRECT_UFO_NAMESPACE").WithNextId(counter, 5), content,
@@ -499,8 +575,8 @@ public sealed class StrategicWorldSiteSpawningTests
     [Fact]
     public void AWaveUfoWhoseUniqueIdTheMarkedSiteShiftedOntoASavedUfoIsRefusedWhereItIsBorn()
     {
-        // The zero-hour site of marker STR_UFO_UNIQUE draws unique id 1 first, so the wave UFO of the next mission draws 2:
-        // the forecast window of the UFO ids ([1, 2)) misses a saved UFO of unique id 2, which the shadow's allocation finds.
+        // The zero-hour site of marker STR_UFO_UNIQUE draws unique id 1 first, so the wave UFO of the next mission draws 2,
+        // which a saved UFO has.
         var content = LoadUfoNamespaceSite("STR_UFO_UNIQUE", "");
         var initial = Snapshot(content, "DIRECT_UFO_NAMESPACE");
         var held = new UfoSnapshot(2, "UFO_SCOUT", 6, "DIRECT_SITE", 0, 1.0, 1.0, UfoStatus.Flying, WorldAltitudes.High) { Id = 5 };
@@ -521,8 +597,8 @@ public sealed class StrategicWorldSiteSpawningTests
     [Fact]
     public void ASiteWhoseMarkerIdentityAWaveUfoShiftedOntoASavedSiteIsRefusedWhereItIsBorn()
     {
-        // The scout's wave UFO draws unique id 1 first, so the zero-hour site of marker STR_UFO_UNIQUE draws 2: the forecast
-        // reserves the site's window ([1, 2)) apart from the UFOs' and misses a saved site of that marker with id 2.
+        // The scout's wave UFO draws unique id 1 first, so the zero-hour site of marker STR_UFO_UNIQUE draws 2,
+        // which a saved site of that marker has.
         var content = LoadUfoNamespaceSite("STR_UFO_UNIQUE", "");
         var initial = Snapshot(content, "DIRECT_UFO_NAMESPACE");
         initial = initial with
@@ -585,11 +661,11 @@ public sealed class StrategicWorldSiteSpawningTests
         var snapshot = Snapshot(content, "DIRECT_ZERO_COUNTERS")
             .WithNextId(markerNamespace ? "DIRECT_MARKER" : "shared", int.MaxValue - 1);
         var campaign = CampaignState.Restore(snapshot, content, new QuarterChoices());
-        AssertTimeBlocked(campaign, "Mission site custom counter exceeds the supported range.");
+        AssertTimeBlocked(campaign, OutOfRange("the half hour's tick"));
     }
 
     [Fact]
-    public void ExclusiveZeroHourDeploymentsReserveLargestCounterMultiplicity()
+    public void ExclusiveZeroHourDeploymentsCountOnlyTheDrawnOnesIncreases()
     {
         TestFixtures.LoadVerifiedManifest("strategic-site-spawn");
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-spawn.rul"], """
@@ -614,8 +690,9 @@ public sealed class StrategicWorldSiteSpawningTests
             Assert.Empty(after.World.MissionSites);
             increases.Add(after.NextIds["shared"] - initial.NextIds["shared"]);
             Reload(content, campaign, seed, "exclusive-expiry-counter.sav");
-            AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("shared", int.MaxValue - 1), content,
-                new SplitMix64RandomSource(seed)), "Mission site custom counter exceeds the supported range.");
+            campaign = CampaignState.Restore(initial.WithNextId("shared", int.MaxValue - 1), content, new SplitMix64RandomSource(seed));
+            if (after.NextIds["shared"] == int.MaxValue) AssertTimeBlocked(campaign, OutOfRange("the half hour's tick"));
+            else AdvanceOne(campaign);
         }
         Assert.Equal(2, increases.Count);
         Assert.Contains(1, increases);
@@ -625,7 +702,7 @@ public sealed class StrategicWorldSiteSpawningTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void MixedDurationForecastReservesEitherExpiryPenaltyOrLivePoints(bool maximum)
+    public void OnlyTheDrawnDurationsScoreCanBeOutOfRange(bool maximum)
     {
         var content = Load();
         var snapshot = Snapshot(content, "DIRECT_MIXED_DURATION");
@@ -638,7 +715,8 @@ public sealed class StrategicWorldSiteSpawningTests
         {
             Regions = [snapshot.Regions[0] with { ActivityAlien = [int.MaxValue - 8] }],
         }, content, new QuarterChoices(maximum));
-        AssertTimeBlocked(guarded, "UFO alien activity exceeds the supported range.");
+        if (maximum) AdvanceOne(guarded);
+        else AssertTimeBlocked(guarded, "UFO alien activity exceeds the supported range.");
     }
 
     [Fact]
@@ -658,7 +736,7 @@ public sealed class StrategicWorldSiteSpawningTests
             },
         };
         var campaign = CampaignState.Restore(snapshot, content, new QuarterChoices());
-        AssertTimeBlocked(campaign, "Mission site marker IDs are exhausted or collide with a saved target.");
+        AssertTimeBlocked(campaign, IdentityHeld("DIRECT_MARKER", 2));
     }
 
     [Theory]
@@ -686,7 +764,7 @@ public sealed class StrategicWorldSiteSpawningTests
         var campaign = CampaignState.Restore(snapshot, content, new QuarterChoices());
         if (collision)
         {
-            AssertTimeBlocked(campaign, "Mission site marker IDs are exhausted or collide with a saved target.");
+            AssertTimeBlocked(campaign, IdentityHeld("DIRECT_MARKER", selectedId));
             return;
         }
         var result = campaign.Execute(new AdvanceCampaignTime(1));
@@ -720,5 +798,15 @@ public sealed class StrategicWorldSiteSpawningTests
         Assert.Equal(initial.NextIds.GetValueOrDefault("shared", 1) + 2, after.NextIds["shared"]);
         Assert.Equal(initial.NextIds.GetValueOrDefault("DIRECT_MARKER", 1) + 2, after.NextIds["DIRECT_MARKER"]);
         Assert.Equivalent(after, Reload(content, campaign, 17, "newborn-research-counters.sav").Capture(), strict: true);
+    }
+
+    [Theory]
+    [InlineData(-2)]
+    [InlineData(100)]
+    public void ASavedAreaThatItsSpawnZoneDoesNotHaveIsRefused(int area)
+    {
+        // A save's missionSiteZone is read as it is; AlienMission::spawnUfo then reads past the zone's areas.
+        var content = Load();
+        AssertTimeRefused(CampaignState.Restore(Snapshot(content, "DIRECT_SELECTED", area), content, new QuarterChoices()), "Direct mission site area is outside its spawn zone.");
     }
 }

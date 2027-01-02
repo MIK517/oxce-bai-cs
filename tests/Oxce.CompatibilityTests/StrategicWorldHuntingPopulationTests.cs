@@ -16,6 +16,8 @@ public sealed partial class StrategicWorldHuntingTests
     [InlineData(8)]
     public void PopulatedHunterRetargetingBoundsAllocationAndPreservesSelections(int bases)
     {
+        // Measures the game's short ticks, which run on the campaign itself, also in the staged mode (ADR 0058).
+        CampaignState.StageEveryTick = false;
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = Load("ufos: [{type: HUNTER, huntSpeed: 0}]\ncrafts: [{type: HUNT_SLOW, speedMax: 2000, damageMax: 100, fuelMax: 300}, {type: HUNT_FAST, speedMax: 6000, damageMax: 100, fuelMax: 300}]\n");
         const int ticks = 24;

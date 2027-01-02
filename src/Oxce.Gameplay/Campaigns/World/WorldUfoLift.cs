@@ -9,7 +9,7 @@ internal static class WorldUfoLift
         int missionPoints, RuntimeMissionObjective objective, bool fromSite)
     {
         var radians = WorldGeometry.RadianSpeed(speed);
-        var vector = WorldGeometry.SpeedVector(ufo.Position, ufo.Destination!.Position, radians);
+        var vector = WorldGeometry.SpeedVector(ufo.Place, ufo.Destination!.Position, radians);
         return (ufo with
         {
             Status = UfoStatus.Flying,

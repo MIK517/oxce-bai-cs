@@ -155,6 +155,94 @@ internal static class StrategicWorldTestSupport
         Assert.IsType<CampaignTimeAdvanced>(Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events))
             .Summary.TickCount);
 
+    /// <summary>The refusal of a number out of range in a tick, which plain checked arithmetic leaves without a name.</summary>
+    public static string OutOfRange(string tick) => $"A number computed in {tick} exceeds the supported range.";
+
+    /// <summary>The refusal of a new site or base whose number a site, a base, a craft or a mission of its marker's name holds.</summary>
+    public static string IdentityHeld(string marker, int id) => $"A new {marker} identity {id} is already held by another target.";
+
+    /// <summary>The next tick is refused with this one reason, with nothing changed or drawn, and the campaign can go on.</summary>
+    public static void AssertTimeRefused(CampaignState campaign, string reason)
+    {
+        var before = campaign.Capture();
+        var promoted = CampaignState.PromotedTicks;
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+        Assert.Equal(0, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
+        Assert.Equal([reason], result.Events.OfType<CampaignActionBlocked>().Select(static e => e.Reason));
+        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        Assert.Equal(before.RandomState, campaign.Random.State);
+        Assert.Equal(promoted, CampaignState.PromotedTicks);
+        Assert.Null(campaign.QueryFault());
+    }
+
+    /// <summary>How many transfers a tick has sent, by the counter that numbers them above all that are held.</summary>
+    public static int QueuedTransfers(CampaignSnapshot before, CampaignSnapshot after)
+    {
+        var first = Math.Max(before.NextIds.GetValueOrDefault("oxcePortTransfer", 1),
+            before.Bases.SelectMany(static owner => owner.Transfers).Select(static transfer => transfer.Id).DefaultIfEmpty().Max() + 1);
+        return Math.Max(0, after.NextIds.GetValueOrDefault("oxcePortTransfer", 1) - first);
+    }
+
+    /// <summary>
+    /// The next tick's draws decide whether it meets the limit: with some of 32 seeds it is refused with <paramref name="reason"/>,
+    /// with the others it plays and leaves a state for which <paramref name="within"/> holds.
+    /// </summary>
+    public static void AssertTimeRefusedByItsDraws(RuntimeContent content, CampaignSnapshot initial, string reason, Func<CampaignSnapshot, bool> within)
+    {
+        var refused = 0;
+        for (ulong seed = 1; seed <= 32; seed++)
+        {
+            var snapshot = initial with { RandomState = seed };
+            var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed));
+            if (campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<CampaignActionBlocked>().Any())
+            {
+                AssertTimeRefused(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed)), reason);
+                refused++;
+            }
+            else Assert.True(within(campaign.Capture()));
+        }
+        Assert.InRange(refused, 1, 31);
+    }
+
+    /// <summary>Runs <paramref name="action"/> with ticks promoted from <paramref name="level"/> (ADR 0058, "The test switch and the staged mode").</summary>
+    public static T PromotedFrom<T>(CampaignTimeTrigger level, Func<T> action)
+    {
+        var previous = CampaignState.PromotedFromInThisFlow.Value;
+        CampaignState.PromotedFrom = level;
+        try { return action(); }
+        finally { CampaignState.PromotedFromInThisFlow.Value = previous; }
+    }
+
+    /// <summary>Runs <paramref name="action"/> with no tick on a shadow: the control of the copy (ADR 0058, the level "none").</summary>
+    public static T Direct<T>(Func<T> action)
+    {
+        var promoted = CampaignState.PromotedTicks;
+        var result = PromotedFrom(CampaignState.NeverPromoted, action);
+        Assert.Equal(promoted, CampaignState.PromotedTicks);
+        return result;
+    }
+
+    /// <inheritdoc cref="Direct{T}(Func{T})"/>
+    public static void Direct(Action action) => Direct(() =>
+    {
+        action();
+        return true;
+    });
+
+    /// <summary>
+    /// Two runs ended in the same state: equal member by member, and with every list in the same order, which the reference
+    /// thinks, moves and draws in and which xUnit's equivalence ignores. Only the order of a dictionary's keys is free.
+    /// </summary>
+    public static void AssertSameState(CampaignSnapshot expected, CampaignSnapshot actual)
+    {
+        Assert.Equivalent(expected, actual, strict: true);
+        StagingVerification.AssertSame(expected, actual, "the run it is compared with");
+    }
+
+    /// <summary>The events by type and content, to compare two runs in order (xUnit's equivalence ignores the order of a list).</summary>
+    public static IEnumerable<string> Described(IEnumerable<ICampaignEvent> events) =>
+        events.Select(static e => e.GetType().Name + System.Text.Json.JsonSerializer.Serialize(e, e.GetType()));
+
     /// <summary>Advances <paramref name="ticks"/> ticks, resuming after pausing notifications.</summary>
     public static void AdvanceUnblocked(CampaignState campaign, int ticks)
     {
@@ -169,30 +257,20 @@ internal static class StrategicWorldTestSupport
     }
 
     /// <summary>
-    /// Branch 5 S4: the tick where a craft and a UFO meet runs and opens an interception, which pauses
-    /// time. This replaces the earlier atomic interception guard at the same tick.
-    /// </summary>
-    /// <summary>
-    /// The control of a promoted wave (S15e): a tick the forecast proves plays the same on a shadow as in place. One campaign
-    /// is restored with a capability that marks every tick, the other plain; after each tick their captures are equal.
+    /// Each tick plays the same on a shadow as in place. One campaign
+    /// runs with every tick promoted, the other with none (ADR 0058); after each tick their captures are equal.
     /// </summary>
     public static void AssertShadowPlaysLikeThePlainTick(RuntimeContent content, CampaignSnapshot snapshot, ulong seed, int ticks)
     {
-        var previous = CampaignState.TestCapabilities.Value;
-        CampaignState.TestCapabilities.Value = _ => [new DelegatedCampaignCapability(registry =>
-            registry.Restriction(9_990, "test restriction", static (_, _, _) => "Test restriction: every tick is promoted."))];
-        CampaignState forced;
-        try { forced = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed)); }
-        finally { CampaignState.TestCapabilities.Value = previous; }
+        var forced = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed));
         var plain = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed));
         for (var tick = 0; tick < ticks; tick++)
         {
             var promoted = CampaignState.PromotedTicks;
-            plain.Execute(new AdvanceCampaignTime(1));
-            Assert.Equal(promoted, CampaignState.PromotedTicks);
-            forced.Execute(new AdvanceCampaignTime(1));
+            Direct(() => plain.Execute(new AdvanceCampaignTime(1)));
+            PromotedFrom(CampaignTimeTrigger.FiveSeconds, () => forced.Execute(new AdvanceCampaignTime(1)));
             Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
-            Assert.Equivalent(plain.Capture(), forced.Capture(), strict: true);
+            AssertSameState(plain.Capture(), forced.Capture());
         }
     }
 
@@ -247,8 +325,7 @@ internal static class StrategicWorldTestSupport
     }
 
     /// <summary>
-    /// Branch 6 S5: a due event's payload runs inside the tick (staged, ADR 0035), where time once refused because a
-    /// forecast could not prove the event interrupted. The tick runs, and the events in <paramref name="popped"/> (when
+    /// Branch 6 S5: a due event's payload runs inside the tick. The tick runs, and the events in <paramref name="popped"/> (when
     /// given) are exactly those whose windows it opened, in order; an empty list means research interrupted them.
     /// </summary>
     public static IReadOnlyList<ICampaignEvent> AssertEventTickRuns(CampaignState campaign, string[]? popped = null)
@@ -262,18 +339,11 @@ internal static class StrategicWorldTestSupport
     }
 
     /// <summary>
-    /// Asserts that the next tick is refused with <paramref name="reason"/> and changes nothing. An exhausted forecast budget
-    /// (ADR 0048, part 1) marks instead: the real preflight must stop at exactly that budget, and the tick is then promoted
-    /// and adopted (see <see cref="AssertBudgetMarked"/> for a promoted tick its shadow refuses).
+    /// Asserts that the next tick is refused with <paramref name="reason"/> and changes nothing.
     /// </summary>
     public static void AssertTimeBlocked(CampaignState campaign, string reason)
     {
         var before = campaign.Capture();
-        if (ForecastLimits.IsBudgetMark(reason))
-        {
-            AssertBudgetMarked(campaign, reason, before: before);
-            return;
-        }
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         Assert.Equal(0, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
         Assert.Equal(reason, Assert.IsType<CampaignActionBlocked>(result.Events[^1]).Reason);
@@ -281,43 +351,19 @@ internal static class StrategicWorldTestSupport
     }
 
     /// <summary>
-    /// The next tick's preflight stops at the budget <paramref name="reason"/> (ADR 0048, part 1) and the tick is promoted. Its
-    /// shadow runs without budgets and is adopted (one tick, nothing blocks) when <paramref name="shadowRefusal"/> is null;
-    /// otherwise the shadow meets that refusal and nothing changes.
-    /// </summary>
-    public static void AssertBudgetMarked(CampaignState campaign, string reason, string? shadowRefusal = null, CampaignSnapshot? before = null)
-    {
-        before ??= campaign.Capture();
-        var marks = ForecastLimits.BudgetMarks;
-        var promoted = CampaignState.PromotedTicks;
-        var result = campaign.Execute(new AdvanceCampaignTime(1));
-        Assert.Equal((marks + 1, reason), (ForecastLimits.BudgetMarks, ForecastLimits.LastBudgetMark));
-        var ticks = Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount;
-        if (shadowRefusal is null)
-        {
-            Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
-            Assert.Equal((1, promoted + 1), (ticks, CampaignState.PromotedTicks));
-            return;
-        }
-        Assert.Equal((0, promoted), (ticks, CampaignState.PromotedTicks));
-        Assert.Equal(shadowRefusal, Assert.IsType<CampaignActionBlocked>(result.Events[^1]).Reason);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-    }
-
-    /// <summary>
-    /// Asserts that the next tick, which a forecast could not prove once (S14), runs on a shadow and is adopted: it advances,
-    /// nothing blocks it, and the adopted campaign captures and restores to the same state (a shadow adoption that dropped
-    /// or invented state would not survive the round trip). The control run strips what marks the tick (the hunters, or what
-    /// <paramref name="withoutMark"/> removes) and must leave the same funds, research and base stores.
+    /// Asserts that the next tick runs on a shadow and is adopted: it advances,
+    /// nothing blocks it, it leaves the state and the events of the same tick run directly on a campaign (ADR 0058), and the
+    /// adopted campaign captures and restores to the same state. A second control strips what may not matter to them (the hunters, or
+    /// what <paramref name="stripped"/> removes) and must leave the same funds, research and base stores.
     /// </summary>
     public static IReadOnlyList<ICampaignEvent> AssertTimePromoted(CampaignState campaign,
-        Func<CampaignSnapshot, CampaignSnapshot>? withoutMark = null, bool controlAlsoMarked = false)
+        Func<CampaignSnapshot, CampaignSnapshot>? stripped = null)
     {
         var promoted = CampaignState.PromotedTicks;
         var before = campaign.Capture();
-        // The control: the same tick with no hunter, which needs no retargeting inputs, so the tick is not marked and runs
-        // plainly. What the production and the stocks did must be the same whether or not a hunter marked the tick.
-        var control = CampaignState.Restore(withoutMark is not null ? withoutMark(before) : before with
+        var direct = CampaignState.Restore(before, campaign.Content, new SplitMix64RandomSource(1));
+        // What the production and the stocks did must be the same whether or not a hunter is there.
+        var control = CampaignState.Restore(stripped is not null ? stripped(before) : before with
         {
             World = before.World with { Ufos = [.. before.World.Ufos.Select(static ufo => ufo with { HunterKiller = false, Hunting = false })] },
         }, campaign.Content, new SplitMix64RandomSource(1));
@@ -325,12 +371,11 @@ internal static class StrategicWorldTestSupport
         Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
         Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
-        var plain = CampaignState.PromotedTicks;
         control.Execute(new AdvanceCampaignTime(1));
-        // (A scripted sale marks the tick whether or not a hunter is there: its control is promoted too.)
-        Assert.Equal(controlAlsoMarked ? plain + 1 : plain, CampaignState.PromotedTicks);
         var expected = control.Capture();
         var adopted = campaign.Capture();
+        Assert.Equal(Described(Direct(() => direct.Execute(new AdvanceCampaignTime(1)).Events)), Described(result.Events));
+        AssertSameState(direct.Capture(), adopted);
         Assert.Equivalent(expected.Funds, adopted.Funds, strict: true);
         Assert.Equivalent(expected.Incomes, adopted.Incomes, strict: true);
         Assert.Equivalent(expected.Expenditures, adopted.Expenditures, strict: true);
@@ -344,18 +389,25 @@ internal static class StrategicWorldTestSupport
     }
 
     /// <summary>
-    /// Asserts that the next tick, whose newborn waves or escorts a forecast cannot follow (S15e), runs on a shadow and is adopted:
-    /// it advances, nothing blocks it, the adopted campaign restores to the same state, and a tick later it plays like the
-    /// restored copy. The shadow's execution is the same code the plain ticks run, so the tick is judged by its round trip.
+    /// Asserts that the next tick runs on a shadow and is adopted: it advances, nothing blocks it, it leaves the state and the events of
+    /// the same tick run directly on a campaign, the adopted campaign restores to the same state, and a tick later it plays like the
+    /// restored copy.
     /// </summary>
     public static IReadOnlyList<ICampaignEvent> AssertWaveTickPromoted(CampaignState campaign)
     {
         var promoted = CampaignState.PromotedTicks;
+        // The campaign's own random source may be a scripted one, which no second campaign can share.
+        var direct = campaign.Random is SplitMix64RandomSource ? CampaignState.Restore(campaign.Capture(), campaign.Content, new SplitMix64RandomSource(1)) : null;
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
         Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         var adopted = campaign.Capture();
+        if (direct is not null)
+        {
+            Assert.Equal(Described(Direct(() => direct.Execute(new AdvanceCampaignTime(1)).Events)), Described(result.Events));
+            AssertSameState(direct.Capture(), adopted);
+        }
         var restored = CampaignState.Restore(adopted, campaign.Content, new SplitMix64RandomSource(1));
         Assert.Equivalent(adopted, restored.Capture(), strict: true);
         var next = campaign.Execute(new AdvanceCampaignTime(1)).Events;
@@ -368,8 +420,8 @@ internal static class StrategicWorldTestSupport
     /// <summary>
     /// A tick whose daily research may or may not delete an alien base that a craft follows runs on a shadow (S17a). For each of
     /// 48 seeds the promoted tick is judged by its outcome: it advances as a promoted tick, reloads to the same state, and equals the
-    /// same tick of a control whose research outcome is certain (the base code "CORE" always deletes, "" never does), which the
-    /// forecast proves without a shadow. Both outcomes must occur, so a shadow that skipped the deletion of the followers, or the
+    /// same tick of a control whose research outcome is certain (the base code "CORE" always deletes, "" never does), and which is
+    /// what makes it a control, as it runs on a shadow too. Both outcomes must occur, so a shadow that skipped the deletion of the followers, or the
     /// fuel, speed or escort result that follows from it, fails against the control of the outcome that happened.
     /// </summary>
     public static void AssertUncertainDeletionMatchesCertainOutcomes(CampaignSnapshot initial, Func<string, RuntimeContent> content,
@@ -399,10 +451,36 @@ internal static class StrategicWorldTestSupport
                     == WorldTargetKind.AlienBase);
             var control = CampaignState.Restore(snapshot, controls[deleted], new SplitMix64RandomSource(seed));
             AdvanceUnblocked(control, 1);
-            Assert.Equivalent(control.Capture(), after, strict: true);
+            AssertSameState(control.Capture(), after);
             Assert.Equivalent(after, CampaignState.Restore(after, uncertain, new SplitMix64RandomSource(seed)).Capture(), strict: true);
         }
         Assert.Equal(2, outcomes.Count);
+    }
+
+    /// <summary>
+    /// The state after a load: <c>Craft::load</c> gives each craft its destination anew, so that one whose speed is not the full one, which
+    /// these tests set by hand, has it afterwards, and one that is not out takes off again. The same snapshot where no craft changes.
+    /// </summary>
+    public static CampaignSnapshot AsLoaded(RuntimeContent content, CampaignSnapshot snapshot)
+    {
+        var rules = content.RuntimeRules;
+        var changed = false;
+        var bases = snapshot.Bases.Select(owner => owner with { Crafts = [.. owner.Crafts.Select(Loaded)] }).ToArray();
+        return changed ? snapshot with { Bases = bases } : snapshot;
+
+        CraftSnapshot Loaded(CraftSnapshot craft)
+        {
+            if (craft.Logistics is not { Destination: { } destination } state ||
+                !CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[rules.Crafts.GetRequired(craft.RuleId)].Value, [.. state.Weapons], rules, out var maximum)) return craft;
+            var last = destination.Kind == WorldTargetKind.Craft;
+            var takeoff = state.Status != "STR_OUT" && (last || state.Takeoff == 0) ? 60 : state.Takeoff;
+            var speed = state.InBattlescape && !last ? 0 : maximum;
+            if (takeoff != state.Takeoff) state = state with { Takeoff = takeoff };
+            if (speed != state.Speed) state = state with { Speed = speed, SpeedRadian = WorldGeometry.RadianSpeed(speed), SpeedLongitude = 0, SpeedLatitude = 0 };
+            if (ReferenceEquals(state, craft.Logistics)) return craft;
+            changed = true;
+            return craft with { Logistics = state };
+        }
     }
 
     /// <summary>Saves, reloads and asserts that the loaded campaign is equivalent.</summary>
@@ -411,7 +489,7 @@ internal static class StrategicWorldTestSupport
         var snapshot = campaign.Capture();
         var restored = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(snapshot), content,
             seed, name).Campaign;
-        Assert.Equivalent(snapshot, restored.Capture(), strict: true);
+        Assert.Equivalent(AsLoaded(content, snapshot), restored.Capture(), strict: true);
         return restored;
     }
 
@@ -422,20 +500,39 @@ internal static class StrategicWorldTestSupport
         for (var pass = 0; pass < times; pass++)
         {
             campaign = Reload(content, campaign, seed, name);
-            Assert.Equivalent(expected, campaign.Capture(), strict: true);
+            AssertSameState(AsLoaded(content, expected), campaign.Capture());
         }
         return campaign;
     }
 
     /// <summary>
     /// Advances a reloaded campaign and its never-saved control by the same ticks and requires the same state: the save
-    /// kept everything later ticks read.
+    /// kept everything later ticks read. The crafts of a control that a load changes take that change (<see cref="AsLoaded"/>) where they
+    /// are; the rest of the control stays as it was played, as no capture may hide what a save loses.
     /// </summary>
     public static void AssertContinuesLike(CampaignState control, CampaignState campaign, int ticks)
     {
+        var loaded = AsLoaded(control.Content, control.Capture()).Bases;
+        for (var index = 0; index < loaded.Count; index++)
+        {
+            var crafts = control.BaseStates[index].Crafts;
+            for (var craft = 0; craft < crafts.Count; craft++)
+                if (crafts[craft].Logistics is { Destination: not null } state && loaded[index].Crafts[craft].Logistics is { } given)
+                    crafts[craft] = crafts[craft] with
+                    {
+                        Logistics = state with
+                        {
+                            Takeoff = given.Takeoff,
+                            Speed = given.Speed,
+                            SpeedRadian = given.SpeedRadian,
+                            SpeedLongitude = given.SpeedLongitude,
+                            SpeedLatitude = given.SpeedLatitude,
+                        },
+                    };
+        }
         AdvanceUnblocked(campaign, ticks);
         AdvanceUnblocked(control, ticks);
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        AssertSameState(control.Capture(), campaign.Capture());
     }
 
     /// <summary>Checks one ordinary count-two birth, including its possible first airborne arrival.</summary>

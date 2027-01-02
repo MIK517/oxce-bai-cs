@@ -170,6 +170,19 @@ public sealed class StrategicLandingTests
         Assert.Equal("STR_STARTING_CONDITION_CRAFT", Assert.IsType<LandingRefused>(Assert.Single(result.Events)).TextKey);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void YesTakesTheCustomDeploymentOfAUfoWhoseNumbersPassTheRange(bool bonus)
+    {
+        // ConfirmLandingState::btnYesClick reads the name alone, the race's before the rule's.
+        var (_, campaign) = Create(finalRules: "ufos: [{type: UFO_SCOUT, shieldCapacity: 2147483647, craftCustomDeploy: SITE_DEPLOY, raceBonus: {RACE_A: {shieldCapacity: 1" +
+            (bonus ? ", craftCustomDeploy: ALIEN_BASE_DEPLOY" : "") + "}}}]\n");
+        var requested = AssertLandingRequested(campaign);
+        var request = Assert.IsType<DeploymentRequested>(Assert.Single(campaign.Execute(new AnswerLanding(requested.Confirmation, LandingAnswer.Yes)).Events)).Request;
+        Assert.Equal(bonus ? "ALIEN_BASE_DEPLOY" : "SITE_DEPLOY", request.AlienCustomDeploymentId);
+    }
+
     [Fact]
     public void YesRecordsTheDeploymentRequestThatHoldsTheCampaignUntilTheBattle()
     {

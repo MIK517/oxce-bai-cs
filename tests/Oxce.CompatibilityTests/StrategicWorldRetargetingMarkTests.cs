@@ -8,9 +8,8 @@ using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// S14: each case the production and stock forecasts of the UFO retargeting inputs cannot bound (the sites that return
-/// <see cref="ForecastLimits.RetargetingInputsUnproven"/>) runs on a shadow, completes and leaves what the same tick leaves when no
-/// hunter needs the forecast.
+/// S14: each case that the forecast of the UFO retargeting inputs could not bound (a random output, a stock that a later project reads)
+/// completes on a shadow and leaves what the same tick leaves without a hunter. The forecast is gone (ADR 0058); the cases stay.
 /// </summary>
 public sealed partial class StrategicWorldHuntingTests
 {
@@ -36,7 +35,7 @@ public sealed partial class StrategicWorldHuntingTests
     {
         // MixedFutureProductionRunsOnAShadowAndStopsAtTheTransferIdentityRange ends in a refusal at the end of the identity range;
         // this is the same tick with the counter where it stands: the arrivals of both productions are numbered and queued.
-        var content = Load("crafts: [{type: MIXED_ID_HUNT, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, autoPatrol: true}]\nmanufacture: [{name: MIXED_UNFORECAST_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, randomProducedItems: [[1, {SUPPLY: 1}], [1, {BULKY: 1}]], transferTimes: [1]}, {name: MIXED_FIXED_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, transferTimes: [1]}]\nfacilities: [{type: MIXED_ID_WORKSHOP, mapName: LOGISTICS, workshops: 2}]\n");
+        var content = Load("crafts: [{type: MIXED_ID_HUNT, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, autoPatrol: true}]\nmanufacture: [{name: MIXED_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, randomProducedItems: [[1, {SUPPLY: 1}], [1, {BULKY: 1}]], transferTimes: [1]}, {name: MIXED_FIXED_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, transferTimes: [1]}]\nfacilities: [{type: MIXED_ID_WORKSHOP, mapName: LOGISTICS, workshops: 2}]\n");
         var initial = HuntingSnapshot(content).WithCraft("SHIP", craft => craft with
         {
             RuleId = "MIXED_ID_HUNT",
@@ -57,7 +56,7 @@ public sealed partial class StrategicWorldHuntingTests
             {
                 Items = new Dictionary<string, int>(),
                 Facilities = [.. initial.Bases[0].Facilities, new("MIXED_ID_WORKSHOP", 1, 1, 0, 0, false, false, false)],
-                Productions = [new("MIXED_UNFORECAST_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>()),
+                Productions = [new("MIXED_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>()),
                     new("MIXED_FIXED_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
             }],
         };
@@ -105,8 +104,7 @@ public sealed partial class StrategicWorldHuntingTests
     [Fact]
     public void AnAutoPatrolRelaunchFromAnUnnamedBaseIsForecastLikeANamedOne()
     {
-        // The hunting forecast refused a relaunching craft of an unnamed base; the reference reads no base name, so the forecast
-        // no longer asks for one and the tick completes as it does for a named base.
+        // The reference reads no base name at a relaunch, so the tick completes as it does for a named base.
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
             crafts: [{type: SHIP, fuelMax: 1000, refuelRate: 40, autoPatrol: true}]
             ufos: [{type: UFO_HUNTER, radarRange: 20000}]
@@ -124,9 +122,9 @@ public sealed partial class StrategicWorldHuntingTests
         var named = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
         var unnamed = CampaignState.Restore(initial with { Bases = [initial.Bases[0] with { Name = "" }] }, content, new SplitMix64RandomSource(17));
         var promoted = CampaignState.PromotedTicks;
-        var expected = named.Execute(new AdvanceCampaignTime(1)).Events;
+        var expected = Direct(() => named.Execute(new AdvanceCampaignTime(1)).Events);
         var events = unnamed.Execute(new AdvanceCampaignTime(1)).Events;
-        Assert.Equal(promoted, CampaignState.PromotedTicks);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         Assert.DoesNotContain(events, static e => e is CampaignActionBlocked);
         Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(events[0]).Summary.TickCount);
         Assert.Contains(events, static e => e is UfoStartedHunting);
@@ -134,8 +132,8 @@ public sealed partial class StrategicWorldHuntingTests
         var adopted = unnamed.Capture();
         Assert.Equivalent(named.Capture() with { Bases = [named.Capture().Bases[0] with { Name = "" }] }, adopted, strict: true);
         Reload(content, unnamed, 17, "retargeting-unnamed-after.sav");
-        // The relaunched craft is airborne from an unnamed base; the craft movement preflight no longer refuses it (the reference
-        // never reads the base's name), so the next tick runs like the named control's.
+        // The relaunched craft is airborne from an unnamed base; the reference
+        // never reads the base's name, so the next tick runs like the named control's.
         var nextExpected = named.Execute(new AdvanceCampaignTime(1)).Events;
         var next = unnamed.Execute(new AdvanceCampaignTime(1)).Events;
         Assert.DoesNotContain(nextExpected, static e => e is CampaignActionBlocked);
@@ -147,12 +145,10 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void ADockedAutoPatrolCraftAtAnUnnormalizedPositionIsMarkedAndTheShadowFliesTheHunterToIt()
+    public void AnAutoPatrolCraftAtAnUnnormalizedPositionIsLaunchedFromThere()
     {
-        // The hunter has no craft destination yet, so nothing validates the docked craft's own position before the hunting
-        // forecast reads it; the forecast cannot bound it (the mark, not a refusal string) and the shadow plays the craft and the
-        // hunter. A craft's position is as the save recorded it (Target::load does not normalize it) and the hunter's destination
-        // follows it, so the world's validation no longer refuses it (S15e); the tick completes and the save reloads.
+        // A craft's position is as the save recorded it (Target::load does not normalize it). It takes off there, and its first step
+        // puts it on the globe (Target::setLongitude).
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
             crafts: [{type: SHIP, fuelMax: 1000, refuelRate: 40, autoPatrol: true}]
             ufos: [{type: UFO_HUNTER, radarRange: 20000}]
@@ -169,8 +165,16 @@ public sealed partial class StrategicWorldHuntingTests
             }],
         };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        AssertTimePromoted(campaign);
-        Reload(content, campaign, 17, "retargeting-unnormalized-after.sav");
+        AdvanceUnblocked(campaign, 1);
+        campaign = Reload(content, campaign, 17, "launched-off-the-globe.sav");
+        Assert.Equal(("STR_OUT", 59, 7.0), State());
+        AdvanceUnblocked(campaign, 59);
+        Assert.Equal(("STR_OUT", 0, 7.0), State());
+        AdvanceUnblocked(campaign, 1);
+        Assert.InRange(campaign.Capture().Bases[0].Crafts[0].Logistics!.Longitude, 0, 2 * Math.PI);
+
+        (string, int, double) State() => campaign.Capture().Bases[0].Crafts[0].Logistics! is var state
+            ? (state.Status, state.Takeoff, state.Longitude) : default;
     }
 
     private static (RuntimeContent Content, CampaignSnapshot Snapshot) RetargetingProductionScenario(string site)

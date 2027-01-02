@@ -20,9 +20,10 @@ internal static class WorldAlienMissionGeneration
     private static readonly IReadOnlyDictionary<string, ulong> EmptyWeights =
         new System.Collections.ObjectModel.ReadOnlyDictionary<string, ulong>(new Dictionary<string, ulong>());
 
-    public static string Choose(IReadOnlyDictionary<string, ulong> weights, IRandomSource random)
+    public static string Choose(IReadOnlyDictionary<string, ulong> weights, IRandomSource random,
+        string rangeReason = StrategicLimitReasons.AlienBaseMissionWeightsRange)
     {
-        var total = Total(weights);
+        var total = Total(weights, rangeReason);
         if (total == 0) return string.Empty;
         var roll = (ulong)random.NextInclusive(1, total);
         foreach (var choice in weights.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
@@ -33,13 +34,14 @@ internal static class WorldAlienMissionGeneration
         throw new InvalidOperationException("Random source returned an invalid alien mission roll.");
     }
 
-    public static int Total(IReadOnlyDictionary<string, ulong> weights)
+    public static int Total(IReadOnlyDictionary<string, ulong> weights,
+        string rangeReason = StrategicLimitReasons.AlienBaseMissionWeightsRange)
     {
         ulong total = 0;
         foreach (var choice in weights)
         {
             if (choice.Value > (ulong)int.MaxValue - total)
-                throw new InvalidDataException(ForecastLimits.AlienBaseMissionWeightsRange);
+                throw new InvalidDataException(rangeReason);
             total += choice.Value;
         }
         return (int)total;

@@ -266,28 +266,6 @@ public sealed class StrategicWorldCraftOperationsTests
     }
 
     [Fact]
-    public void SelfEscortBlocksBeforeTimeAdvances()
-    {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = ReadyCampaign(content);
-        var snapshot = campaign.Capture();
-        var ship = Ship(snapshot);
-        var following = ship with
-        {
-            Logistics = ship.Logistics! with
-            {
-                Status = "STR_OUT",
-                Speed = 6000,
-                Destination = new WorldTargetReference(WorldTargetKind.Craft, "SHIP", ship.Id, 0.2, 0.1),
-            }
-        };
-        var restored = CampaignState.Restore(snapshot.WithCraft("SHIP", _ => following), content,
-            new SplitMix64RandomSource(34));
-
-        AssertTimeBlocked(restored, "A craft cannot escort itself.");
-    }
-
-    [Fact]
     public void AnAirborneCraftOfAnUnnamedBaseFliesLikeANamedBasesCraft()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
@@ -327,32 +305,22 @@ public sealed class StrategicWorldCraftOperationsTests
         Assert.Equivalent(next with { Bases = [next.Bases[0] with { Name = "" }] }, reloaded.Capture(), strict: true);
     }
 
-    [Theory]
-    [InlineData("patrol", "Craft auto-patrol coordinates are invalid.")]
-    [InlineData("takeoff", "Airborne craft fuel or takeoff state is out of range.")]
-    [InlineData("position", "Airborne craft coordinates are invalid.")]
-    public void InvalidCraftFlightStateReportsItsPreflightReason(string condition, string reason)
+    [Fact]
+    public void ACraftInFlightWithAnInvalidStateRefusesTheTick()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var campaign = ReadyCampaign(content);
         var snapshot = campaign.Capture();
         var craft = Ship(snapshot);
-        var logistics = craft.Logistics! with { Status = "STR_OUT" };
-        logistics = condition switch
-        {
-            "patrol" => logistics with { IsAutoPatrolling = true, AutoPatrolLongitude = 7 },
-            "takeoff" => logistics with { Takeoff = -1 },
-            "position" => logistics with { Longitude = 7 },
-            _ => throw new ArgumentOutOfRangeException(nameof(condition)),
-        };
+        var logistics = craft.Logistics! with { Status = "STR_OUT", Takeoff = -1 };
         var restored = CampaignState.Restore(snapshot.WithCraft("SHIP", _ => craft with { Logistics = logistics }),
             content, new SplitMix64RandomSource(60));
 
-        AssertTimeBlocked(restored, reason);
+        AssertTimeBlocked(restored, "Airborne craft fuel or takeoff state is out of range.");
     }
 
     [Fact]
-    public void CraftSpeedOverflowReportsItsPreflightReason()
+    public void ACraftInFlightWhoseSpeedPassesTheRangeRefusesTheTick()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world-speed-range.rul");
         var campaign = ReadyCampaign(content);
@@ -365,6 +333,31 @@ public sealed class StrategicWorldCraftOperationsTests
         }), content, new SplitMix64RandomSource(61));
 
         AssertTimeBlocked(restored, "Craft speed exceeds the supported range.");
+    }
+
+    [Fact]
+    public void AnExpiringSiteRefusesAFollowerWhoseSpeedIsOutOfRange()
+    {
+        // The craft pass asks crafts that are out only, so the site's own check decides here.
+        var content = StrategicReadinessTestContent.Load(["strategic-world-speed-range.rul", "strategic-site-timer.rul"]);
+        var snapshot = ReadyCampaign(content).Capture();
+        snapshot = snapshot.WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with
+            {
+                Weapons = [new CraftWeaponSnapshot("FIXED", 0), null],
+                Destination = new(WorldTargetKind.MissionSite, "STR_TERROR_SITE", 1, 0.2, 0.1),
+            },
+        }) with
+        {
+            Time = new(1, 1, 1, 1999, 1, 29, 55),
+        };
+        snapshot = snapshot with
+        {
+            World = snapshot.World with
+            { MissionSites = [new MissionSiteSnapshot(1, "MISSION_SITE_FORCE", "SITE_TIMER", "RACE_A", 0.2, 0.1, 0) { Detected = true }] },
+        };
+        AssertTimeBlocked(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(61)), "Craft speed exceeds the supported range.");
     }
 
     [Fact]
@@ -510,6 +503,10 @@ public sealed class StrategicWorldCraftOperationsTests
     [Fact]
     public void FlightAllocationPerAdditionalCraftIsBounded()
     {
+        // Measures the game's short ticks, which run on the campaign itself, also in the staged mode (ADR 0058).
+        CampaignState.StageEveryTick = false;
+        // Nor the tests' own look at the campaign after each command.
+        CampaignState.ComparedShadows = 0;
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var four = FlightAllocations(4);
         var sixteen = FlightAllocations(16);
@@ -609,6 +606,10 @@ public sealed class StrategicWorldCraftOperationsTests
     [Fact]
     public void PatrollingCraftDoNotAllocatePerTick()
     {
+        // Measures the game's short ticks, which run on the campaign itself, also in the staged mode (ADR 0058).
+        CampaignState.StageEveryTick = false;
+        // Nor the tests' own look at the campaign after each command.
+        CampaignState.ComparedShadows = 0;
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var two = PatrolAllocations(2);
         var thirtyTwo = PatrolAllocations(32);

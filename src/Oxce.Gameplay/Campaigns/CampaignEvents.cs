@@ -41,9 +41,6 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
     /// <summary>The event windows popped and not yet answered; modal and not saved (D2).</summary>
     private readonly List<CampaignEventWindow> _eventWindows = [];
 
-    /// <summary>The tick that opened the windows: a popup pauses after its tick, so that tick's later levels still run.</summary>
-    private CampaignTime _eventWindowTick;
-
     private void RegisterEvents(CampaignCapabilityRegistry registry)
     {
         // An adapter, not the campaign: a client built from a session handle reads the windows (the debriefing's event) without holding the campaign.
@@ -55,15 +52,11 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
             // The debriefing opens the containment and stores screens above the event (Phase 7 branch 7 S10b, ADR 0044): their Transfer and Sell go through the logistics commands.
             !DebriefingLogistics(command)
             ? new CampaignCommandResult([new CampaignActionBlocked(EventWindowOpen)]) : null);
-        registry.Preflight(CampaignPreflightOrder.EventWindows, "event windows", (next, _) =>
-            _eventWindows.Count != 0 && next != _eventWindowTick ? EventWindowOpen : null);
+        registry.Preflight(CampaignPreflightOrder.EventWindows, "event windows", _ =>
+            _eventWindows.Count != 0 ? EventWindowOpen : null);
         registry.SaveGate(() => _eventWindows.Count != 0 ? EventWindowOpen : null);
-        registry.Transient("event windows", this, static (source, shadow) =>
-        {
-            shadow._eventWindows.Clear();
-            shadow._eventWindows.AddRange(source._eventWindows);
-            shadow._eventWindowTick = source._eventWindowTick;
-        });
+        registry.Transient("event windows", this, static (source, shadow) => Replace(shadow._eventWindows, source._eventWindows));
+        registry.Adopt("event windows", this, static (shadow, campaign) => Replace(campaign._eventWindows, shadow._eventWindows));
     }
 
     /// <summary>
@@ -121,14 +114,13 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
     /// <summary>
     /// GeoscapeEventState::eventLogic, which its constructor runs inside the tick, and the window it then shows. A name
     /// the reference looks up with an error, a payload the port cannot bound, or a full history fails the tick, which a
-    /// staged tick reports as a refusal before anything changes (ADR 0036).
+    /// promoted tick reports as a refusal before anything changes (ADR 0036).
     /// </summary>
     internal void RunEventPayload(string ruleId, TimeEffects effects)
     {
         try
         {
             var window = EventLogic(ruleId, EventRule(ruleId), effects);
-            if (_eventWindows.Count == 0) _eventWindowTick = Time;
             _eventWindows.Add(window);
             effects.Notify(new CampaignEventOpened(window));
         }
@@ -143,10 +135,11 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
     {
         var rules = _content.RuntimeRules;
         var payload = rule.Payload;
+        if (effects.ProvesAdhocMissions) ProveEveryDraw();
         if (rule.AdhocMissionScriptTags.Count != 0)
         {
             var inputs = WorldSchedulingInputs(isNewMonth: false);
-            var scheduled = _handlers.Operation<ICampaignWorldAdhocScripts>().Schedule(ruleId, inputs.Score, inputs.Funds);
+            var scheduled = _handlers.Operation<ICampaignWorldAdhocScripts>().Schedule(ruleId, inputs.Score, inputs.Funds, effects.ProvesAdhocMissions);
             if (scheduled.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
                 throw new InvalidDataException(blocked.Reason);
             foreach (var notification in scheduled.Events) effects.Notify(notification);
@@ -163,7 +156,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
             // the cities of no region in the reference; the port refuses it (ADR 0036).
             region = OptionalRule(rules.Regions, regionId, "region");
             if (region is null && payload.CitySpecific)
-                throw new InvalidDataException("A city-specific strategic event names no region.");
+                throw new InvalidDataException(CityWithoutRegionReason);
         }
         // Even an event that is not city-specific picks a city to represent its region (and maybe a country).
         if (region is { } picked && Cities(rules.Regions[picked].Value) is { Count: > 0 } cities)
@@ -177,7 +170,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         }
         else _researchScores[^1] = checked(_researchScores[^1] + payload.Points);
         // 2. Funds.
-        _funds[^1] = checked(_funds[^1] + payload.Funds);
+        Ledger.SetFunds(checked(_funds[^1] + payload.Funds));
 
         // 3. Persons into the HQ: staff by transfer, or soldiers placed by the city.
         if (payload.SpawnedPersons > 0 && payload.SpawnedPersonType.Length != 0)
@@ -282,7 +275,8 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
             }
             else if (Options.GeoscapeEventsInstantDelivery)
             {
-                hq.Items[handle] = checked(hq.Items.GetValueOrDefault(handle) + quantity);
+                // ItemContainer::addItem takes any number; one of 0 adds nothing and shows its row.
+                AddAnyNumber(hq.Items, handle, quantity);
                 rows.Add(new(id, quantity));
             }
             else QueueTransfer(hq, 1, CampaignTransferKind.Item, id, quantity);
@@ -293,7 +287,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         {
             var type = rules.Crafts.GetExternalId(craftRule);
             var craftId = NextCraftId(type);
-            _nextIds[type] = checked(craftId + 1);
+            TakeNumber(type, craftId);
             var key = FormattableString.Invariant($"created:{Identity.Id}:craft:{type}:{craftId}");
             if (Options.GeoscapeEventsInstantDelivery)
                 hq.Crafts.Add(new(craftRule, craftId) { PreservationKey = key, Logistics = ProducedCraftLogistics(hq, craftRule) });
@@ -350,6 +344,28 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         return new CampaignEventWindow(ruleId, region is { } shown ? rules.Regions.GetExternalId(shown) : null, city?.Name,
             rows.AsReadOnly(), researchName, bonusName);
 
+        // The debriefing's event draws anew after its proof, so each entry that it may draw must be one that it can play.
+        void ProveEveryDraw()
+        {
+            foreach (var id in payload.Regions)
+                if (OptionalRule(rules.Regions, id, "region") is null && payload.CitySpecific)
+                    throw new InvalidDataException(CityWithoutRegionReason);
+            var every = payload.EveryMultiSoldiers.Sum(Soldiers);
+            foreach (var list in payload.RandomMultiSoldiers)
+                if (every + list.Sum(Soldiers) > MaximumEventSoldiers) throw new InvalidDataException(EventSoldierReason);
+            foreach (var id in payload.RandomItems.Concat(payload.RandomMultiItems.SelectMany(static list => list.Select(static pair => pair.Key)))
+                .Concat(payload.WeightedItems.Where(static pair => pair.Value > 0).Select(static pair => pair.Key)))
+                if (id != "STR_NONE") OptionalRule(rules.Items, id, "item");
+
+            long Soldiers(KeyValuePair<string, int> pair)
+            {
+                if (OptionalRule(rules.Soldiers, pair.Key, "soldier") is not { } handle) return 0;
+                if (pair.Value > 0 && SoldierGeneration.GenerationRestriction(rules.Soldiers[handle].Value) is { } restriction)
+                    throw new InvalidDataException(restriction);
+                return pair.Value;
+            }
+        }
+
         void AddSoldiers(KeyValuePair<string, int> pair)
         {
             if (OptionalRule(rules.Soldiers, pair.Key, "soldier") is { } handle)
@@ -365,6 +381,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         }
     }
 
+    private const string CityWithoutRegionReason = "A city-specific strategic event names no region.";
     private const string EventSoldierReason = "A strategic event payload spawns more soldiers than supported.";
 
     private static readonly Comparer<string> Utf8Order = Comparer<string>.Create(static (left, right) =>

@@ -2,7 +2,6 @@ using System.Text.Json;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Rulesets.Content;
-using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
@@ -24,20 +23,6 @@ public sealed class StrategicWorldDailyResearchQuantityContextTests
             var initial = StrategicWorldDailyResearchQuantityTests.Snapshot(content, seed, true);
             if (dependency == 0) initial = initial with { ResearchScores = [int.MaxValue - 6] };
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
-            long work = 0;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out var daily));
-            var item = content.RuntimeRules.Items.GetRequired("SUPPLY");
-            Dictionary<RuleHandle<ItemRuleFamily>, int> stocks = new() { [item] = 1 };
-            Dictionary<RuleHandle<ItemRuleFamily>, int> uncertainty = new() { [item] = 1 };
-            var forecast = campaign.MissionResearch.CreateForecast(CampaignTimeTrigger.OneDay, daily, stocks,
-                uncertainFirstBaseItems: [item], firstBaseItemUncertainty: uncertainty);
-            Assert.Null(forecast.Advance("SITE"));
-            Assert.Equal(dependency == 1, forecast.PossibleResearch.Contains("SITE_AUTO"));
-            Assert.DoesNotContain("SITE_AUTO", forecast.GuaranteedResearch);
-            Assert.Equal("Mission research exceeds the supported discovery work limit.",
-                campaign.MissionResearch.CreateForecast(CampaignTimeTrigger.OneDay, daily, stocks, precedingWork: 999_999,
-                    uncertainFirstBaseItems: [item], firstBaseItemUncertainty: uncertainty).Advance("SITE"));
-            Assert.Equivalent(initial, campaign.Capture(), strict: true);
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             if (dependency == 0) Assert.Equal(int.MaxValue - 1, after.ResearchScores[^1]);
@@ -56,35 +41,6 @@ public sealed class StrategicWorldDailyResearchQuantityContextTests
             AssertContinuesLike(control, campaign, 1);
         }
         Assert.Equal(2, seen.Count);
-    }
-
-    [Fact]
-    public void BranchStockContextRetainsOtherUncertaintyAndRejectsInvalidRanges()
-    {
-        TestFixtures.LoadVerifiedManifest("strategic-hunting");
-        var content = Content(0);
-        var initial = StrategicWorldDailyResearchQuantityTests.Snapshot(content, 17, true) with { ResearchScores = [int.MaxValue - 6] };
-        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        long work = 0;
-        Assert.True(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out var daily));
-        var item = content.RuntimeRules.Items.GetRequired("SUPPLY");
-        Dictionary<RuleHandle<ItemRuleFamily>, int> stocks = new() { [item] = 2 };
-        Dictionary<RuleHandle<ItemRuleFamily>, int> uncertainty = new() { [item] = 2 };
-        var forecast = campaign.MissionResearch.CreateForecast(CampaignTimeTrigger.OneDay, daily, stocks,
-            uncertainFirstBaseItems: [item], firstBaseItemUncertainty: uncertainty);
-        Assert.Equal("Mission research score exceeds the supported range.", forecast.Advance("SITE"));
-        Assert.Equivalent(initial, campaign.Capture(), strict: true);
-        stocks[item] = 1;
-        uncertainty[item] = 0;
-        forecast = campaign.MissionResearch.CreateForecast(CampaignTimeTrigger.OneDay, daily, stocks,
-            uncertainFirstBaseItems: [item], firstBaseItemUncertainty: uncertainty);
-        Assert.Equal("Mission site research item stocks exceed the supported range.", forecast.Advance("SITE"));
-        uncertainty[item] = 1;
-        stocks[item] = 0;
-        forecast = campaign.MissionResearch.CreateForecast(CampaignTimeTrigger.OneDay, daily, stocks,
-            uncertainFirstBaseItems: [item], firstBaseItemUncertainty: uncertainty);
-        Assert.Equal("Mission site research item stocks exceed the supported range.", forecast.Advance("SITE"));
-        Assert.Equivalent(initial, campaign.Capture(), strict: true);
     }
 
     internal static RuntimeContent Content(int dependency, string extra = "") =>

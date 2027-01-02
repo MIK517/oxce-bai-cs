@@ -18,6 +18,7 @@ public static class YamlCompatibilityWriter
         private readonly StringBuilder _output = new();
         private readonly HashSet<YamlNode> _emittedAnchors = new(ReferenceEqualityComparer.Instance);
         private int _byteCount;
+        private int _nodeCount;
 
         public Writer(YamlWriteOptions options)
         {
@@ -41,6 +42,7 @@ public static class YamlCompatibilityWriter
 
         private void WriteRoot(YamlNode node, int depth)
         {
+            CountNode(node);
             CheckDepth(node, depth);
             if (CanWriteInline(node))
             {
@@ -79,6 +81,7 @@ public static class YamlCompatibilityWriter
             foreach (var entry in mapping.Entries)
             {
                 AppendIndent(indent);
+                CountNode(entry.Key);
                 if (!TryWriteInlineKey(entry.Key))
                 {
                     throw Error(entry.Key, "Complex YAML mapping keys cannot be emitted yet.");
@@ -101,6 +104,7 @@ public static class YamlCompatibilityWriter
 
         private void WriteNestedValue(YamlNode node, int indent, int depth)
         {
+            CountNode(node);
             CheckDepth(node, depth + 1);
             if (CanWriteInline(node))
             {
@@ -368,6 +372,14 @@ public static class YamlCompatibilityWriter
 
             _output.Append(value);
             _byteCount += addedBytes;
+        }
+
+        private void CountNode(YamlNode node)
+        {
+            if (++_nodeCount > _options.MaxNodes)
+            {
+                throw Error(node, $"Emitted YAML exceeds the {_options.MaxNodes}-node limit.");
+            }
         }
 
         private void CheckDepth(YamlNode node, int depth)

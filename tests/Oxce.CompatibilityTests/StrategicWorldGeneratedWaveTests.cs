@@ -65,7 +65,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         var content = GeneratedWaveContent(0);
         var initial = GeneratedWaveSnapshot(content, 71).WithNextId("STR_UFO_UNIQUE", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(71)),
-            "UFO unique IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the day's tick"));
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         var exhausted = HuntingGeneratedWaveSnapshot(content, new(1, 1, 1, 1999, 0, 9, 55))
             .WithNextId("STR_UFO_UNIQUE", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(exhausted, content, new SplitMix64RandomSource(19)),
-            "UFO unique IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the ten minutes' tick"));
     }
 
     private static CampaignSnapshot HuntingGeneratedWaveSnapshot(RuntimeContent content, CampaignTime time) =>
@@ -178,57 +178,32 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         var content = GeneratedWaveContent(0, hunting: true, combined: true, chain: true);
         var initial = HuntingGeneratedWaveSnapshot(content, new(1, 1, 1, 1999, 23, 59, 55));
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO_UNIQUE", int.MaxValue - 9), content,
-            new SplitMix64RandomSource(19)), "UFO unique IDs are exhausted or collide with a saved UFO.");
+            new SplitMix64RandomSource(19)), OutOfRange("the day's tick"));
         initial = initial with
         { Regions = [initial.Regions[0] with { ActivityAlien = [int.MaxValue - 14] }] };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(19)),
             "UFO alien activity exceeds the supported range.");
     }
 
-    [Fact]
-    public void HuntingBirthWaveClassificationChargesTheSharedWorkLimit()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9000)]
+    public void OnlyTheFirstOfTwoBasesOfOneMarkerAndIdSendsADailyMission(int timer)
     {
-        TestFixtures.LoadVerifiedManifest("strategic-wave-chain");
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
-            alienDeployments:
-              - type: GUARDED_BASE
-                markerName: STR_ALIEN_BASE
-                baseDetectionRange: 100
-                baseDetectionChance: 100
-                huntMissionMaxFrequency: 60
-                huntMissionWeights: {0: {GUARDED_WAVES: 1}}
-            alienMissions:
-              - type: GUARDED_WAVES
-                waves:
-                  - {count: 1, trajectory: TRAJ_PATROL, timer: 0}
-            """ + "\n" + string.Concat(Enumerable.Repeat("      - {count: 1, trajectory: TRAJ_PATROL, timer: 1}\n", 9000)));
-        var initial = HuntingGeneratedWaveSnapshot(content, new(1, 1, 1, 1999, 0, 9, 55));
-        var owner = initial.Bases[0];
-        var craft = owner.Crafts.Single(value => value.RuleId == "SHIP");
-        initial = initial with
-        {
-            Bases = [owner with { Soldiers = [], Crafts = [.. Enumerable.Range(1, 120).Select(id => craft with { Id = id })] }],
-            World = initial.World with { AlienBases = [initial.World.AlienBases[0] with { DeploymentId = "GUARDED_BASE" }] },
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(19)),
-            "Alien base activity and sight checks exceed the supported work limit.");
-    }
-
-    [Fact]
-    public void DailyGeneratedWaveCannotResolveASharedSourceMarkerIdentity()
-    {
-        var content = GeneratedWaveContent(0);
+        // A mission finds its base by marker and id, the first match, so that a mission of the later base would have the other one's.
+        var content = GeneratedWaveContent(timer);
         var initial = GeneratedWaveSnapshot(content, 19);
-        initial = initial with
-        {
-            World = initial.World with
-            {
-                AlienBases = [new(2, "GEN_BASE_exhausted", "RACE_A", 0.4, 0.1) { GenMissionCount = 3 },
-                    initial.World.AlienBases[0]],
-            },
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(19)),
-            "Immediate generated mission source identity is ambiguous.");
+        var source = initial.World.AlienBases[0];
+        var twin = new AlienBaseSnapshot(2, "GEN_BASE_exhausted", "RACE_A", 0.4, 0.1) { GenMissionCount = 3 };
+        CampaignState Load(params AlienBaseSnapshot[] bases) => CampaignState.Restore(
+            initial with { World = initial.World with { AlienBases = bases } }, content, new SplitMix64RandomSource(19));
+        AssertTimeBlocked(Load(twin, source), "Immediate generated mission source identity is ambiguous.");
+        var campaign = Load(source, twin);
+        AdvanceUnblocked(campaign, 1);
+        var world = Reload(content, campaign, 19, "daily-shared-source.sav").Capture().World;
+        Assert.Equal(0.2, Assert.Single(world.Missions).AlienBase!.Longitude);
+        Assert.Equal([1, 3], world.AlienBases.Select(static alienBase => alienBase.GenMissionCount));
+        Assert.Equal(timer == 0 ? 1 : 0, world.Ufos.Count);
     }
 
     [Fact]

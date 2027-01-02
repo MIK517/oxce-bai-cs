@@ -75,9 +75,6 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
     /// <summary>The report the month rollover opened. It is modal and not saved (D2).</summary>
     private CampaignMonthlyReport? _monthlyReport;
 
-    /// <summary>The tick that opened the report: a popup pauses after the tick, so that tick's later levels still run.</summary>
-    private CampaignTime _monthlyReportTick;
-
     private readonly ScriptExecutionFrame _countryScriptFrame = new();
     private readonly ScriptRuntimeValue[] _countryScriptInputs = new ScriptRuntimeValue[5];
     private readonly ScriptRuntimeValue[] _countryScriptOutputs = new ScriptRuntimeValue[4];
@@ -93,13 +90,10 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
         // for the other windows, so it still reports that no tick ran.
         registry.CommandGate(command => _monthlyReport is not null && command is not (AcknowledgeMonthlyReport or AdvanceCampaignTime)
             ? new CampaignCommandResult([new CampaignActionBlocked(MonthlyReportOpen)]) : null);
-        registry.Preflight(CampaignPreflightOrder.MonthlyReport, "monthly report", (next, _) =>
-            _monthlyReport is not null && next != _monthlyReportTick ? MonthlyReportOpen : null);
-        // ADR 0035: time1Month changes much of what the rest of the tick reads, so the rest is preflighted again.
-        registry.StagePoint(CampaignTimeTrigger.OneMonth, "month rollover",
-            static (_, highest) => highest >= CampaignTimeTrigger.OneMonth);
-        registry.Transient("monthly report", this, static (source, shadow) =>
-            (shadow._monthlyReport, shadow._monthlyReportTick) = (source._monthlyReport, source._monthlyReportTick));
+        registry.Preflight(CampaignPreflightOrder.MonthlyReport, "monthly report", _ =>
+            _monthlyReport is not null ? MonthlyReportOpen : null);
+        registry.Transient("monthly report", this, static (source, shadow) => shadow._monthlyReport = source._monthlyReport);
+        registry.Adopt("monthly report", this, static (shadow, campaign) => campaign._monthlyReport = shadow._monthlyReport);
         registry.Timed(CampaignTimeTrigger.OneDay, CampaignTimeOrder.DayAutosave, "daily autosave", RequestDailySave);
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthPsiTraining, "monthly psi training", TrainPsiMonthly);
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthFunding, "monthly funding", _ =>
@@ -117,7 +111,7 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
         if (Options.AnytimePsiTraining) return;
         foreach (var owner in _bases)
         {
-            if (AvailablePsi(owner) <= 0) continue;
+            if (AvailablePsiLabs(owner) <= 0) continue;
             for (var index = 0; index < owner.Soldiers.Count; index++)
             {
                 var soldier = owner.Soldiers[index];
@@ -172,18 +166,10 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
         SyncMonthlyPacts(countries);
         // Modders' handles on the political situation: the pact events of the countries in the lists.
         var events = _handlers.Operation<ICampaignEventScheduling>();
-        try
-        {
-            foreach (var id in evaluation.Pacts)
-                if (CountryRule(id).SignedPactEvent is not null) events.Schedule(CountryRule(id).SignedPactEventId);
-            foreach (var id in evaluation.CancelledPacts)
-                if (CountryRule(id).RejoinedXcomEvent is not null) events.Schedule(CountryRule(id).RejoinedXcomEventId);
-        }
-        catch (InvalidOperationException error)
-        {
-            // The event history is full or a timer is out of range: refuse the month (staged ticks report it).
-            throw new InvalidDataException(error.Message, error);
-        }
+        foreach (var id in evaluation.Pacts)
+            if (CountryRule(id).SignedPactEvent is not null) events.Schedule(CountryRule(id).SignedPactEventId);
+        foreach (var id in evaluation.CancelledPacts)
+            if (CountryRule(id).RejoinedXcomEvent is not null) events.Schedule(CountryRule(id).RejoinedXcomEventId);
         // The report names the month that just ended.
         var month = Time.Month - 1;
         var year = Time.Year;
@@ -192,7 +178,6 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
             MonthlyCycle.CountryFunding(countries), evaluation.FundingDiff, BaseMaintenance(), evaluation.PerformanceBonus, _funds[^1],
             evaluation.CouncilText, evaluation.DebtWarning, evaluation.Happy, evaluation.Sad, evaluation.Pacts, evaluation.CancelledPacts)
         { GameOver = evaluation.GameOver };
-        _monthlyReportTick = Time;
         effects.Notify(new MonthlyReportReady(_monthlyReport));
     }
 
@@ -276,7 +261,7 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
         }
         if (commended.Count != 0) events.Add(new SoldiersCommended(commended));
         // Base::getAvailablePsiLabs as a truth value: any non-zero capacity.
-        if (!Options.AnytimePsiTraining && _bases.Where(owner => AvailablePsi(owner) != 0).Select(static owner => owner.Id).ToArray() is { Length: > 0 } psiBases)
+        if (!Options.AnytimePsiTraining && _bases.Where(owner => AvailablePsiLabs(owner) != 0).Select(static owner => owner.Id).ToArray() is { Length: > 0 } psiBases)
             events.Add(new PsiTrainingReminder(psiBases));
         if (ironman) events.Add(new CampaignSaveRequested(CampaignSaveKind.Ironman));
         else if (Options.Autosave) events.Add(new CampaignSaveRequested(CampaignSaveKind.Autosave));
@@ -314,7 +299,7 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
     /// <summary>
     /// Country::newMonth's <c>newMonthCountry</c> call: the global event scripts around the country's own script. The
     /// country, the game and the rules are read-only to it. A script the port cannot run fails the month, which a
-    /// staged tick reports as a refusal before anything changes.
+    /// promoted tick reports as a refusal before anything changes.
     /// </summary>
     private CountryMonthOutputs RunNewMonthCountry(MonthlyCountry country, int xcomTotal, int alienTotal, CountryMonthOutputs current)
     {
@@ -359,7 +344,7 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
             return new(_countryScriptOutputs[0].Scalar, _countryScriptOutputs[1].Scalar, _countryScriptOutputs[2].Scalar != 0,
                 _countryScriptOutputs[3].Scalar != 0);
         }
-        // A call the reference crashes on: the staged tick reports it as a refusal of the month.
+        // A call the reference crashes on: the promoted tick reports it as a refusal of the month.
         catch (UnsupportedTickException error) { throw new InvalidDataException(error.Reason, error); }
         finally
         {

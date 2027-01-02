@@ -34,35 +34,6 @@ public sealed class StrategicWorldNewbornLandSelectionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void InitialDestinationLandWorkIsReservedEvenWithoutFirstArrival(bool supply)
-    {
-        TestFixtures.LoadVerifiedManifest("strategic-world-lifecycle");
-        var polygons = string.Join("\n", Enumerable.Repeat("    - [10, 0, -10, 20, -10, 20, 10, 0, 10]", 5000));
-        var content = StrategicWorldNewbornFirstArrivalTests.Content(true, groundTimer: 2,
-            nextAltitude: supply ? 3 : 0, arrivalAltitude: supply ? 0 : 2, objective: supply ? 5 : 0,
-            extraRulesAfterOverlays: true, extraRules: "globe:\n  polygons:\n" + polygons + "\n" + """
-            regions:
-              - type: LIMIT_REGION
-                areas: [[0, 30, -20, 20]]
-                missionZones:
-                  - [[8, 8, 2, 2]]
-                  - [[8, 8, 2, 2]]
-                  - [[8, 8, 2, 2]]
-                  - [[8, 8, 2, 2]]
-                  - [[8, 8, 2, 2]]
-                  - [[8, 8, 2, 2]]
-                  - [[22, 22.02, 2, 2.02]]
-            """);
-        Assert.Equal(5000, content.RuntimeRules.Campaign.Globe.Polygons.Count);
-        var initial = StrategicWorldNewbornFirstArrivalTests.Snapshot(content, 17);
-        initial = initial with { World = initial.World with { Missions = [initial.World.Missions[0] with { RegionId = "LIMIT_REGION" }] } };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien mission land selection exceeds the supported work limit.");
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
     public void FirstAirborneArrivalPreservesBothLandRetriesForTheNextWaypoint(bool permitted)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-world-lifecycle");

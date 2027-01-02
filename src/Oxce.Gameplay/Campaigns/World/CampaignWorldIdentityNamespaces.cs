@@ -1,40 +1,18 @@
 namespace Oxce.Gameplay.Campaigns.World;
 
 /// <summary>
-/// The identity counters a base or a site marker can share with the UFO identities and the mission ids, and the births that
-/// follow a decrease of the counter in one tick (S16b). The forecast reserves a marker's identities apart from theirs, so a
-/// tick that births such a target is marked and a shadow plays it; every allocation checks the identity it drew against the
-/// targets of its own kind that already hold it (a UFO's landing or crash number and a site's marker identity never collide).
+/// The draws of an identity. A base's or a site's marker can share its counter with the UFOs and the missions, and a counter can
+/// be decreased, so each draw checks its number against the targets of its own kind that already hold it (a UFO's landing or
+/// crash number and a site's marker identity never collide).
 /// </summary>
 internal sealed partial class CampaignWorld
 {
-    private const string MarkerIdentityRestriction = "mission marker identities";
-
-    private const string SharedMarkerIdentityReason =
-        "A base or site marker's identity can repeat one the forecast does not follow.";
-
-    private void RegisterMarkerIdentities(CampaignCapabilityRegistry registry) =>
-        registry.Restriction(CampaignPreflightOrder.WorldSimulation + 5, MarkerIdentityRestriction,
-            (_, _, _) => _pass.SharedMarkerIdentity);
-
-    /// <summary>A marker whose counter UFOs or missions draw from too: its births are marked for a shadow.</summary>
-    private static bool SharesIdentityCounter(string marker) => marker == "ALIEN_MISSIONS" || IsUfoIdNamespace(marker);
-
-    /// <summary>Marks the tick for a shadow run and returns null, so the caller goes on with the other checks.</summary>
-    private string? MarkSharedMarkerIdentity()
-    {
-        _pass.SharedMarkerIdentity ??= SharedMarkerIdentityReason;
-        return null;
-    }
-
     /// <summary>
     /// <c>SavedGame::getId</c> for a UFO's own identities. Only a UFO that already holds the unique id or the marker id
     /// (<c>STR_UFO_UNIQUE</c>, <c>STR_UFO</c>) is a collision: the reference matches those by first match (the escort and site
     /// links by <c>uniqueId</c>, <c>Ufo.cpp:217-225</c>, <c>SavedGame.cpp:628-636</c>; a craft's destination by marker id,
     /// <c>Craft.cpp:208-251</c>) and the restore rejects them. A landing or crash identity is only a display number
     /// (<c>Ufo.cpp:365-371</c>), and a site or base of the same marker is another kind of target, so neither is checked.
-    /// The forecasts of the callers prove this check (<c>CanAllocateUfoIds</c>, <c>CanAllocateUfoMarkerIds</c>), so it only
-    /// throws where a promoted shadow plays an unproven tick.
     /// </summary>
     private int AllocateUfoId(string name)
     {
@@ -47,17 +25,13 @@ internal sealed partial class CampaignWorld
     /// <summary>
     /// <c>SavedGame::getId</c> for a site's or a base's marker: the identity must not repeat one a site, a base or a craft
     /// of that type name holds (<c>Craft::finishLoading</c>, <c>Craft.cpp:281-302</c>, resolves a destination by type name and id
-    /// among all crafts and takes the first match, a decided refusal of ADR 0045). The scan holds the sites and bases, the
-    /// newborn included. It has no craft clause: production precedes every world birth in a tick (<c>CampaignTimeOrder</c>) and a
-    /// craft born later cannot collide with an earlier birth, so every craft that can hold the drawn number exists when the
-    /// forecast window runs on the shadow, and the window (<c>CraftIdCollision</c> over the counter's whole range) refuses first.
+    /// among all crafts and takes the first match, a decided refusal of ADR 0045), one on its way in a transfer included.
     /// A UFO's identity of the same name is another kind of target and does not collide. The marker <c>ALIEN_MISSIONS</c> draws
     /// from the missions' counter.
     /// </summary>
     private int AllocateMarkerId(string marker)
     {
-        if (marker == "ALIEN_MISSIONS") return AllocateMissionId();
-        var id = campaign.NextId(marker);
+        var id = marker == "ALIEN_MISSIONS" ? AllocateMissionId() : campaign.NextId(marker);
         if (TargetIdentityHeld(marker, id))
             throw new UnsupportedTickException($"A new {marker} identity {id} is already held by another target.");
         return id;
@@ -86,12 +60,23 @@ internal sealed partial class CampaignWorld
         return false;
     }
 
-    private bool TargetIdentityHeld(string marker, int id)
+    private bool TargetIdentityHeld(string marker, int id) => TargetIdentityHeld(marker, id, (long)id + 1);
+
+    /// <summary>Whether a site, a base or a craft of the marker holds a number from <paramref name="first"/> to below <paramref name="end"/>.</summary>
+    private bool TargetIdentityHeld(string marker, int first, long end)
     {
         foreach (var site in _sites)
-            if (site.Id == id && MarkerName(site.DeploymentId) == marker) return true;
+            if (site.Id >= first && site.Id < end && MarkerName(site.DeploymentId) == marker) return true;
         foreach (var alienBase in _alienBases)
-            if (alienBase.Id == id && MarkerName(alienBase.DeploymentId) == marker) return true;
+            if (alienBase.Id >= first && alienBase.Id < end && MarkerName(alienBase.DeploymentId) == marker) return true;
+        var crafts = campaign.Content.RuntimeRules.Crafts;
+        foreach (var owner in campaign.BaseStates)
+        {
+            foreach (var craft in owner.Crafts)
+                if (craft.Id >= first && craft.Id < end && crafts.GetExternalId(craft.Rule) == marker) return true;
+            foreach (var transfer in owner.Transfers)
+                if (!transfer.Delivered && transfer.Craft is { } craft && craft.Id >= first && craft.Id < end && craft.RuleId == marker) return true;
+        }
         return false;
     }
 }

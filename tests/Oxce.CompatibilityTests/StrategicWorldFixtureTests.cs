@@ -265,7 +265,7 @@ public sealed class StrategicWorldFixtureTests
     {
         using var oracle = TestFixtures.ReadVerifiedExpected(Manifest);
         foreach (var row in TestFixtures.Rows(oracle.RootElement, "trajectory"))
-            Assert.Equal(row[2].GetInt32(), WorldTrajectory.Speed(row[1].GetInt32(), row[0].GetInt32()));
+            Assert.Equal(row[2].GetInt32(), RuntimeUfoTrajectoryRule.ApplyPercentage(row[0].GetInt32(), row[1].GetInt32()));
         foreach (var row in TestFixtures.Rows(oracle.RootElement, "countdown"))
         {
             Assert.Equal(row[2].GetInt32(), WorldTrajectory.SpawnTimerSteps(row[0].GetInt32()));

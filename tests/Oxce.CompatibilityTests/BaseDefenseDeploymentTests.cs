@@ -214,6 +214,16 @@ public sealed class BaseDefenseDeploymentTests
     }
 
     [Fact]
+    public void TheDebriefingsRecordHoldsAStockThatIsOwed()
+    {
+        // As BattleFinishTests.WhatCameHomeIntoAStockThatWasOwedIsShownInFull, for a base defense.
+        var (campaign, _) = Requested(Room, Deployment, files: SpawnNodes, adjust: Fitness,
+            adjustBase: static owner => Defenders(owner) with { Items = new Dictionary<string, int>(Defenders(owner).Items) { ["TROPHY"] = -5 } });
+        Start(campaign);
+        Assert.Equal((-5, -5), (Battle(campaign).BaseStorageItems["TROPHY"], campaign.Capture().Bases[0].Items["TROPHY"]));
+    }
+
+    [Fact]
     public void WithoutASpawnPointASummonedDummyOfTheFirstRaceStandsOnTheFirstTile()
     {
         // No X-COM spawn node: the reference force-spawns a dummy so that the battle is lost at once.

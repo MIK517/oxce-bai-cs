@@ -1,6 +1,7 @@
 # ADR 0038: The battle aggregate
 
-Status: accepted for Phase 7, 2026-10-18.
+Status: accepted for Phase 7, 2026-10-18. Phase 8 branch 6 added "Trial copies" (2027-01-01) and took the rule for strategic ticks further
+([ADR 0058](0058-longer-ticks-on-a-shadow.md)).
 
 ## Context
 
@@ -66,7 +67,7 @@ nothing. Clients refresh from viewer-scoped queries and the battle revision.
 - A command that is refused after something was written is such a defect. `BattleRuntime.RunOnLiveBattle` finds it with
   `BattleState.Changes`, a counter that moves with every mark and with every value a setter replaces, whether or not the
   rule marked it, but for the few values that `BattleChangeCounter` names (BA6); `Revision` stays the clients' number, one step for a committed command.
-- Battles have no preflight, no forecast and no per-action copy.
+- Battles have no preflight, no forecast and no per-action copy. Two commands around a battle try something on a copy first ("Trial copies", below).
 - Since the 2026-12-13 audit: the battle's views (the aim's sight runs the visibility scripts) fault the battle the
   same way when they throw, and answer null (BA10); the next stage's port exceptions fault the battle instead of
   reading as a `battle.generation-failed` refusal (BA3); and the campaign has the same model for its own commands: a
@@ -79,7 +80,36 @@ nothing. Clients refresh from viewer-scoped queries and the battle revision.
   the refused `StartBattle` changes nothing and a retry fails the same way. This is the one rewind of real random
   state besides ADR 0035's exact shadow staging: no draw is kept from a generation that did not happen.
 
+### Trial copies
+
+Four checks run what they ask about on a copy and throw the copy away (BA7 of the [2026-12-13 audit](../project-audit-2026-12-13.md)). They stay: in each, the
+reference goes on where the port must refuse before its first change, and no cheaper question has the answer.
+
+| Trial | What it finds | Why it stays |
+|---|---|---|
+| The next stage (`BattleNextStage.Trial`), asked by `FinishBattle` | a stage that cannot be generated, where the reference throws | The stage is made twice, 41 ms on Cydonia, once a mission. The trial cannot be kept as the real one: the creation scripts write to the campaign, and the trial drops that. Both draw the same numbers, unless such a script reads back a campaign, soldier, mod or skill tag that it wrote (ADR 0045). |
+| The briefing's crash check (`CampaignBattles.CrashComes`) | that no live alien is left after the casualties and the primed items' spawns | asked only when no alien is sure to live; the debriefing that the crash ends in can still refuse, before the outcome is recorded |
+| The briefing's primed spawns (`TrialSpawnRefusal`) | a unit or an item that they bring and the battle cannot play | asked only when a primed item spawns something |
+| The debriefing's shadows of the campaign | an event that the mission may end with (`CampaignState.InstantEventReason`), and the grant of its research after a lost first base (`BattleDebriefing.ResearchReason`) | a refusal later would leave the debriefing half done (ADR 0058, "The debriefing keeps its proof") |
+
+Each puts the campaign's random stream back. A campaign's shadow is made without the battle and is never adopted.
+
+**A trial of a battle changes nothing of the campaign.** Two things see to it, and a new way from a battle to the campaign takes one of them:
+
+- Every write goes through the battle's link (`IBattleCampaignLink`), and a copy has the trial's link (`BattleRuntime.TrialLinkOf`), which reads what the live one reads and drops each write. A
+  rule or a script never writes to `IBattleCampaignLink.Campaign` itself, which a copy has too, for reading.
+- What a copy shares with the live battle beside the link is the campaign's one table of the mods' and skills' tags. A write to it asks `BattleState.IsTrialCopy` first. So does what only the live battle
+  may start, as the end of a turn that a player asked for.
+
+Tests hold it by the campaign's snapshot around each trial, with scripts that write: `BattleFirstTurnTests.TheTrialsOfTheBriefingChangeNothingOfTheCampaign` for both of the briefing's,
+`BattleCreationScriptTests.TheNextStagesScriptsWriteTheCampaignOnceAndItsTrialWritesNothing`, and for the debriefing's shadows `StrategicEventProofTests.AnEventWhoseScriptsCanAllRunRefusesNothing` and
+`BattleDebriefingFinishTests.AResearchThePortCannotGrantRefusesOnlyWhenABaseWillReceiveIt`. The tags of the mods and skills, which no snapshot holds, have
+`BattleScriptGameWriteBindingTests.ATrialCopyTakesSoldierAndCampaignWritesWithoutEffect`.
+
 ### Strategic ticks: shadow promotion for named restrictions
+
+*Since Phase 8 branch 6 every tick of ten minutes and longer runs on a shadow, and a five-second one when a cheap test finds an event due in it. There are no forecasts of a tick, no marks and no budgets any more
+([ADR 0058](0058-longer-ticks-on-a-shadow.md)). The next paragraph is how it began; what it says of adoption and of "no rollback" still holds.*
 
 The 136 named restrictions inherited from Phase 6 are cases a forecast cannot prove, not cases execution cannot run.
 Where the preflight would refuse a tick with a named restriction, the tick runs on an ADR 0035 shadow instead; if the

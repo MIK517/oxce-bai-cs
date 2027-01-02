@@ -11,8 +11,8 @@ namespace Oxce.CompatibilityTests;
 
 /// <summary>
 /// Branch 6 S3: the month rollover runs inside the time advance in GeoscapeState::time1Month order (addMonth with the
-/// purchase log, scheduling, monthly psi, funding, the report, the monthly alien-base roll), staged on a shadow copy
-/// (ADR 0035). The report is modal: it holds the clock and every command but its acknowledgement.
+/// purchase log, scheduling, monthly psi, funding, the report, the monthly alien-base roll), on a shadow copy that the
+/// campaign adopts (ADR 0058). The report is modal: it holds the clock and every command but its acknowledgement.
 /// </summary>
 public sealed class StrategicMonthlyCycleTests
 {

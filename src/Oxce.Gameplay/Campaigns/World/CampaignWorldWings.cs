@@ -83,32 +83,16 @@ internal sealed partial class CampaignWorld
             WorldTargetReference? memberDestination = position == 0
                 ? leaderIsTarget ? null : destination
                 : command.FollowLeader ? Resolve(leaderReference) : destination;
-            state = memberDestination is null ? Patrolling(state, speed) : SetDestination(state, speed, memberDestination);
+            state = Launch(state, speed, memberDestination);
             member.Owner.Crafts[member.Index] = craft with { Logistics = state };
             events.Add(new CraftDestinationChanged(member.Owner.Id, member.Key.CraftTypeId, member.Key.CraftId,
                 memberDestination)
-            { TakesOff = position == 0 && memberDestination is not null && state.Takeoff == TakeoffTicks });
+            { TakesOff = position == 0 && memberDestination is not null && state.Takeoff == CraftLogisticsState.TakeoffTicks });
         }
         return new(events);
 
         static bool IsCraft(WorldTargetReference target, CraftKey key) =>
             target.Kind == WorldTargetKind.Craft && target.Id == key.CraftId &&
             string.Equals(target.TypeId, key.CraftTypeId, StringComparison.Ordinal);
-    }
-
-    /// <summary>Craft::setDestination(0): out on patrol at half the maximum speed.</summary>
-    private static CraftLogisticsState Patrolling(CraftLogisticsState state, int speedMaximum)
-    {
-        var speed = speedMaximum / 2;
-        return state with
-        {
-            Status = "STR_OUT",
-            Destination = null,
-            Takeoff = state.Status == "STR_OUT" ? state.Takeoff : TakeoffTicks,
-            Speed = speed,
-            SpeedRadian = WorldGeometry.RadianSpeed(speed),
-            SpeedLongitude = 0,
-            SpeedLatitude = 0,
-        };
     }
 }

@@ -126,7 +126,7 @@ public sealed class StrategicWorldSiteResearchObjectiveTests
         var content = Content(objective, prefix: false);
         var initial = Snapshot(content, objective).WithNextId("STR_ALIEN_BASE", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(66)),
-            "Base objective IDs are exhausted or collide.");
+            OutOfRange("the half hour's tick"));
     }
 
     internal static RuntimeContent Content(int objective, bool prefix = true, string interrupt = "CORE") => StrategicReadinessTestContent.Load(

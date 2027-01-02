@@ -70,9 +70,8 @@ public sealed class StrategicWorldOptionalSupplySourceTests
     {
         var content = Content(0, points: score < 0 ? 7 : -7, followingScore: score);
         var initial = ScoreSnapshot(content, score < 0 ? int.MinValue + 3 : int.MaxValue - 3);
-        for (ulong seed = 1; seed <= 32; seed++)
-            AssertTimeBlocked(CampaignState.Restore(initial with { RandomState = seed }, content, new SplitMix64RandomSource(seed)),
-                "UFO alien activity exceeds the supported range.");
+        AssertTimeRefusedByItsDraws(content, initial, "UFO alien activity exceeds the supported range.",
+            static after => !after.CompletedResearch.Contains("BONUS"));
     }
 
     [Theory]
@@ -112,11 +111,11 @@ public sealed class StrategicWorldOptionalSupplySourceTests
         var content = Content(0);
         var initial = Snapshot(content, 17).WithNextId("STR_UFO_UNIQUE", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "UFO unique IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the day's tick"));
         initial = Snapshot(content, 17);
         initial = initial with { Bases = [initial.Bases[0] with { RetaliationMissionId = 4 }] };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "A non-retaliation mission cannot expire while a base links it as retaliation.");
+        AssertTimeRefusedByItsDraws(content, initial, "A non-retaliation mission cannot expire while a base links it as retaliation.",
+            static after => !after.CompletedResearch.Contains("BONUS"));
     }
 
     [Fact]

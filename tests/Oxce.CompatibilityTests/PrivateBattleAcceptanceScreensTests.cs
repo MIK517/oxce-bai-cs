@@ -28,7 +28,7 @@ public abstract class PrivateBattleAcceptanceScreensTests(string family, string 
     [Fact]
     public void ALandingIsEquippedPlayedByTheAiWonAndDebriefedOnTheReferencesScreens()
     {
-        CampaignWorld.ProductionWorkBounds = true;
+        CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
         WithFamily(TestFixtures.RequirePrivateInstallation(), family, loaded =>
         {
             var campaign = LoadSave(loaded, family, save);

@@ -25,12 +25,6 @@ public sealed class StrategicWorldDailyResearchQuantityIdentityTests
             {
                 var initial = Snapshot(content, seed, counter, start);
                 var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
-                long strictWork = 0;
-                Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref strictWork, out _));
-                long work = 0;
-                Assert.True(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out var daily));
-                Assert.Equal(6, daily.CounterChanges.Count);
-                Assert.Equivalent(initial, campaign.Capture(), strict: true);
                 var result = campaign.Execute(new AdvanceCampaignTime(1));
                 Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
                 var after = campaign.Capture();
@@ -62,18 +56,17 @@ public sealed class StrategicWorldDailyResearchQuantityIdentityTests
         var content = Content(person);
         var counter = person ? "STR_SOLDIER" : "PRODUCED_CRAFT";
         var initial = Snapshot(content, 17, counter, int.MaxValue);
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            person ? "Research custom counters exceed the supported range." : "Craft production exhausts the craft identity range.");
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), OutOfRange("the day's tick"));
         initial = initial with { Bases = [initial.Bases[0] with { Productions = [] }] };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Research custom counters exceed the supported range.");
+            OutOfRange("the day's tick"));
         initial = Snapshot(content, 17, counter, int.MaxValue - 1);
         initial = initial with
         {
             Bases = [initial.Bases[0] with { Productions = [initial.Bases[0].Productions[0] with { Assigned = 2, Amount = 2 }] }],
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            person ? "Soldier production exhausts the soldier identity range." : "Craft production exhausts the craft identity range.");
+            OutOfRange("the day's tick"));
     }
 
     [Fact]
@@ -83,7 +76,7 @@ public sealed class StrategicWorldDailyResearchQuantityIdentityTests
         var content = StrategicWorldDailyResearchQuantityTests.Content(false, int.MaxValue - 1, int.MaxValue);
         var initial = StrategicWorldDailyResearchQuantityTests.Snapshot(content, 17, false);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Research arrivals exceed the supported stock range.");
+            OutOfRange("the day's tick"));
     }
 
     internal static RuntimeContent Content(bool person, bool floorRewardTrace = false, bool differentFinalCounters = false)

@@ -65,7 +65,7 @@ public sealed class StrategicInfiltrationTests
                     area => WorldObjectiveBaseSpawn.Deployment(rules, mission, area, random),
                     _ => chance, _ => ++landCalls >= success && success != 0, _ => fake, ignoreTechnicalRegion: false);
             }
-            catch (KeyNotFoundException) { error = true; }
+            catch (InvalidDataException) { error = true; }
             var id = selected is { } value ? rules.AlienDeployments.GetExternalId(value.Deployment) : "";
             if (selected is { } result) Assert.Equal(new WorldPosition(x, 0.1), result.Position);
             var actual = JsonSerializer.SerializeToUtf8Bytes(new object[]
@@ -162,17 +162,7 @@ public sealed class StrategicInfiltrationTests
         var content = Load();
         var initial = Initial(content).WithNextId("INF_BASE", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Base objective IDs are exhausted or collide.");
-    }
-
-    [Fact]
-    public void SuppressedCountriesReserveAllPossibleSearchRetriesBeforeMutation()
-    {
-        var countryRules = string.Join("\n", Enumerable.Range(0, 4000).Select(index =>
-            $"  - {{type: INF_C{index}, labelLon: 8, labelLat: 2, areas: [[0, 20, -10, 10]]}}"));
-        var content = Load("allowAlienBasesOnWrongTextures: false\nalienDeployments:\n  - {type: INF_BASE, fakeUnderwaterSpawnChance: 100}\ncountries:\n" + countryRules);
-        AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
-            "Infiltration country search exceeds the supported work limit.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Fact]
@@ -311,7 +301,7 @@ public sealed class StrategicInfiltrationTests
                     () => WorldObjectiveBaseSpawn.Deployment(rules, mission, new(0, 0, 0, 0, 100 + kind, ""), random),
                     _ => chance, _ => ++landCalls >= success && success != 0, _ => true, _ => fake);
             }
-            catch (KeyNotFoundException) { error = true; }
+            catch (InvalidDataException) { error = true; }
             var id = selected is { } value ? rules.AlienDeployments.GetExternalId(value.Deployment) : "";
             if (selected is { } result) Assert.Equal(new WorldPosition(geometry == 1 ? 0 : 0.2, 0.1), result.Position);
             var actual = JsonSerializer.SerializeToUtf8Bytes(new object[]

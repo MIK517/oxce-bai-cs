@@ -114,6 +114,8 @@ public sealed class HostSaveGuardTests
         // A file that cannot be written is told too, not thrown past the exit.
         Assert.Equal("kept in a.bak", HostSaveGuard.Close(session, static () => throw new IOException("kept in a.bak")));
         Assert.Equal("denied", HostSaveGuard.Close(session, static () => throw new UnauthorizedAccessException("denied")));
+        // So is a campaign too large to be read again, which the writer does not write.
+        Assert.Equal("too large", HostSaveGuard.Close(session, static () => throw new FormatException("too large")));
         Assert.Null(HostSaveGuard.Close(null, null));
     }
 

@@ -2,15 +2,24 @@ using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns.World;
 
+/// <summary>What a load of a save does to the world after its state is restored.</summary>
+internal interface ICampaignSaveLoad
+{
+    void SetLoadedDestinations();
+
+    /// <summary>A link of the world that leads nowhere, or null: a load clears it in silence, and only the tests ask for it (<see cref="CampaignState.VerifyAfter"/>).</summary>
+    string? DanglingLink();
+}
+
 /// <summary>
 /// The strategic world capability: alien missions, UFOs, mission sites, alien bases, player
-/// waypoints, scheduled events and the alien strategy table. Timed handlers own supported
-/// transitions; preflight prevents unavailable world and later-phase effects from mutating a tick.
+/// waypoints, scheduled events and the alien strategy table. Timed handlers own the
+/// transitions; each checks what it needs where it uses it, and a refusal ends the tick's shadow (ADR 0058).
 /// Reference: <c>Savegame/SavedGame.cpp</c> load/save of the world sections, <c>AlienMission.cpp</c>,
 /// <c>Ufo.cpp</c>, <c>MissionSite.cpp</c>, <c>AlienBase.cpp</c>, <c>Waypoint.cpp</c>,
 /// <c>GeoscapeEvent.cpp</c> and <c>AlienStrategy.cpp</c> at 4df3a5e.
 /// </summary>
-internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignCapability, ICampaignWorldQuery
+internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignCapability, ICampaignWorldQuery, ICampaignSaveLoad
 {
     private readonly List<AlienMissionSnapshot> _missions = [];
     private readonly List<UfoSnapshot> _ufos = [];
@@ -29,17 +38,16 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         ArgumentNullException.ThrowIfNull(registry);
         registry.Query<ICampaignWorldQuery>(this);
         registry.Operation<ICampaignMissionResearchInterruption>(this);
+        registry.Operation<ICampaignSaveLoad>(this);
         registry.Capture(CaptureWorldState);
         registry.Restore(Restore);
         registry.Validate(Validate);
         registry.Initialize(Initialize);
         registry.Transient("world windows and queues", this, static (source, shadow) => source.CopyTransientTo(shadow));
-        registry.Preflight(CampaignPreflightOrder.WorldSimulation, "world simulation", (_, highest, speed) => LiveWorldReason(highest, speed));
+        registry.Adopt("world", this, static (shadow, campaign) => shadow.MoveTo(campaign));
         RegisterUfoOperations(registry);
         RegisterHunting(registry);
         RegisterMissionOperations(registry);
-        RegisterMarkerIdentities(registry);
-        RegisterSiteResearchMark(registry);
         RegisterUfoDetection(registry);
         RegisterSiteOperations(registry);
         RegisterAlienBaseOperations(registry);
@@ -59,16 +67,13 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
     internal AlienStrategyState Strategy => _strategy;
 
     /// <summary>
-    /// State that saves drop, for a shadow copy (ADR 0035) and for a promoted tick's adoption, which runs it from the
-    /// shadow to the campaign: open and pending interceptions with their UFOs and wait messages, the landing queue and
+    /// State that saves drop, for a shadow copy (ADR 0035): open and pending interceptions with their UFOs and wait messages, the landing queue and
     /// its numbering and ignored contacts (the request hand-off flag is captured) and the base-defense window. Interceptions
     /// are copied with their crafts and UFOs and bound to the target (<see cref="CopyInterceptionsTo"/>), so a promoted tick's
     /// five-second levels step the shadow's windows only and the campaign takes them over when it adopts the tick. The window parks its UFO without
     /// a destination, which the shadow's validation allows for that UFO and the live record carries over.
-    /// The base-attack notices are set and taken within one five-second handler. Loading also
-    /// turns live destinations into what a save can hold (a UFO following a site gets an anonymous waypoint, see
-    /// <see cref="NormalizeDestinations"/>), so the shadow takes the live UFO records and craft destinations; both
-    /// are immutable records.
+    /// The base-attack notices are set and taken within one five-second handler. A snapshot records where the target of a
+    /// destination is now, as a save does, so the shadow takes the live UFO records and craft destinations; both are immutable records.
     /// </summary>
     private void CopyTransientTo(CampaignWorld shadow)
     {
@@ -85,15 +90,49 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                 if (live.Logistics.Destination != copy.Logistics.Destination)
                     shadowBases[baseIndex].Crafts[craftIndex] = copy with { Logistics = copy.Logistics with { Destination = live.Logistics.Destination } };
             }
-        // The target is made equal to this state, so a promoted tick's adoption (shadow to real) can reuse it.
-        CopyInterceptionsTo(shadow);
-        shadow._landings.Clear();
-        shadow._landings.AddRange(_landings);
-        shadow._nextLanding = _nextLanding;
-        shadow._ignoredUfoContacts.Clear();
-        shadow._ignoredUfoContacts.UnionWith(_ignoredUfoContacts);
+        CopyWindowsTo(shadow);
+    }
+
+    /// <summary>
+    /// Hands the whole state of a shadow that ran a promoted tick over to the campaign's world: what <see cref="Restore"/>
+    /// restores, as it is live, and what <see cref="CopyTransientTo"/> copies. The bases with their crafts are the campaign's part.
+    /// </summary>
+    private void MoveTo(CampaignWorld target)
+    {
+        Move(_missions, target._missions);
+        Move(_ufos, target._ufos);
+        Move(_waypoints, target._waypoints);
+        Move(_sites, target._sites);
+        Move(_alienBases, target._alienBases);
+        Move(_events, target._events);
+        target._generatedEvents.Clear();
+        foreach (var pair in _generatedEvents) target._generatedEvents.Add(pair.Key, pair.Value);
+        target._alienBaseBirthSequence = _alienBaseBirthSequence;
+        target._craftLostDogfight = _craftLostDogfight;
+        target._vehiclesLost = _vehiclesLost;
+        target._craftLostMission = _craftLostMission;
+        target._deploymentRequest = _deploymentRequest;
+        target._strategy = _strategy;
+        CopyWindowsTo(target);
+
+        static void Move<T>(List<T> source, List<T> to)
+        {
+            to.Clear();
+            to.AddRange(source);
+        }
+    }
+
+    /// <summary>The windows and queues that saves drop, copied and bound to the target.</summary>
+    private void CopyWindowsTo(CampaignWorld target)
+    {
+        CopyInterceptionsTo(target);
+        target._landings.Clear();
+        target._landings.AddRange(_landings);
+        target._nextLanding = _nextLanding;
+        target._ignoredUfoContacts.Clear();
+        target._ignoredUfoContacts.UnionWith(_ignoredUfoContacts);
         // The window is not saved; a promoted tick that opened it hands it over with the parked UFO (S15e).
-        shadow._baseDefense = _baseDefense;
+        target._baseDefense = _baseDefense;
     }
 
     internal IReadOnlyList<AlienMissionSnapshot> Missions => _missions;
@@ -327,6 +366,9 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                 pair.Key, CampaignSnapshot.ReadOnly(pair.Value)))),
     };
 
+    /// <summary>A latitude that the fastest UFO, flying one way, would reach in 180 years (ADR 0058).</summary>
+    private const double RawLatitudeLimit = 1e12;
+
     private void Restore(CampaignSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot.World);
@@ -344,6 +386,23 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         _events.Clear();
         _generatedEvents.Clear();
         foreach (var pair in snapshot.World.GeneratedEvents) _generatedEvents.Add(pair.Key, pair.Value);
+        _waypoints.AddRange(snapshot.World.Waypoints);
+        _strategy = AlienStrategyState.Restore(
+            snapshot.World.Strategy.RegionChances,
+            snapshot.World.Strategy.RegionMissions,
+            snapshot.World.Strategy.MissionRuns,
+            snapshot.World.Strategy.MissionLocations,
+            id => campaign.IsCopy || rules.Regions.TryGet(id, out _));
+        if (campaign.IsCopy)
+        {
+            // What follows is what a load makes of a save: in a copy, a mission that the play gave an empty race would end with the next tick.
+            _alienBases.AddRange(snapshot.World.AlienBases);
+            _missions.AddRange(snapshot.World.Missions);
+            _ufos.AddRange(snapshot.World.Ufos);
+            _events.AddRange(snapshot.World.Events);
+            _sites.AddRange(snapshot.World.MissionSites);
+            return;
+        }
 
         // SavedGame::load drops entities whose rules are gone and keeps the rest.
         foreach (var alienBase in snapshot.World.AlienBases)
@@ -352,13 +411,18 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
             if (rules.AlienMissions.TryGet(mission.RuleId, out _)) _missions.Add(RestoreMission(mission, rules));
         foreach (var ufo in snapshot.World.Ufos)
             if (rules.Ufos.TryGet(ufo.RuleId, out _))
-                _ufos.Add(ufo.InBattlescape ? ufo with
+            {
+                // Target::load takes the numbers as they are; the ones that no ship reaches are left to the validation.
+                var loaded = ufo.Place is { IsNormalized: false } place && double.IsFinite(place.Longitude) &&
+                    Math.Abs(place.Latitude) <= RawLatitudeLimit ? ufo.At(place) : ufo;
+                _ufos.Add(loaded.InBattlescape ? loaded with
                 {
                     Speed = 0,
                     SpeedRadian = 0,
                     SpeedLongitude = 0,
                     SpeedLatitude = 0,
-                } : ufo);
+                } : loaded);
+            }
         foreach (var scheduled in snapshot.World.Events)
             if (rules.Events.TryGet(scheduled.RuleId, out _)) _events.Add(scheduled);
         foreach (var site in snapshot.World.MissionSites)
@@ -373,14 +437,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         foreach (var owner in campaign.BaseStates)
             if (owner.RetaliationMissionId is { } id && !_missions.Any(mission => mission.Id == id))
                 owner.RetaliationMissionId = null;
-        _waypoints.AddRange(snapshot.World.Waypoints);
         NormalizeDestinations();
-        _strategy = AlienStrategyState.Restore(
-            snapshot.World.Strategy.RegionChances,
-            snapshot.World.Strategy.RegionMissions,
-            snapshot.World.Strategy.MissionRuns,
-            snapshot.World.Strategy.MissionLocations,
-            id => rules.Regions.TryGet(id, out _));
     }
 
     /// <summary>
@@ -430,9 +487,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                 : null;
             _ufos[index] = ufo with
             {
-                Destination = resolved ??
-                    new WorldTargetReference(WorldTargetKind.Waypoint, WorldTargetReference.WaypointType, 0,
-                        destination?.Longitude ?? ufo.Longitude, destination?.Latitude ?? ufo.Latitude),
+                Destination = resolved ?? WorldTargetReference.ForWaypoint(0, OfUfo(destination?.Position ?? ufo.Position)),
             };
         }
         foreach (var owner in campaign.BaseStates)
@@ -450,6 +505,61 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
             }
         }
     }
+
+    /// <summary>
+    /// What a load of a save, and no shadow, does to a craft whose target it found: <c>Craft::load</c> and <c>finishLoading</c> call
+    /// <c>setDestination</c>, which gives the full speed by the rules as they are now and starts the takeoff of one that is not out.
+    /// The saved takeoff and the stop of a craft in the battlescape come after that, but for a craft as the target, which is set last.
+    /// <c>Transfer::load</c> loads its craft in the same way, with the base as the only target it can find.
+    /// </summary>
+    public void SetLoadedDestinations()
+    {
+        var rules = campaign.Content.RuntimeRules;
+        foreach (var owner in campaign.BaseStates)
+        {
+            for (var index = 0; index < owner.Crafts.Count; index++)
+            {
+                var craft = owner.Crafts[index];
+                if (craft.Logistics is not { Destination: { } destination } logistics) continue;
+                var state = Given(logistics, rules.Crafts[craft.Rule].Value, destination);
+                if (!ReferenceEquals(state, logistics)) owner.Crafts[index] = craft with { Logistics = state };
+            }
+            for (var index = 0; index < owner.Transfers.Count; index++)
+            {
+                if (owner.Transfers[index] is not { Craft: { Logistics: { Destination: { Kind: WorldTargetKind.Base } destination } logistics } craft } transfer ||
+                    !rules.Crafts.TryGet(craft.RuleId, out var rule)) continue;
+                owner.Transfers[index] = transfer with { Craft = craft with { Logistics = Given(logistics, rules.Crafts[rule].Value, destination) } };
+            }
+        }
+
+        CraftLogisticsState Given(CraftLogisticsState state, RuntimeCraftRule rule, WorldTargetReference destination)
+        {
+            var last = destination.Kind == WorldTargetKind.Craft;
+            if (state.Status != "STR_OUT" && (last || state.Takeoff == 0)) state = state with { Takeoff = CraftLogisticsState.TakeoffTicks };
+            // A maximum out of range is refused where the craft flies. The next step computes the direction.
+            if ((last || !state.InBattlescape) && CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, rules, out var maximum) && maximum != state.Speed)
+                state = state with { Speed = maximum, SpeedRadian = WorldGeometry.RadianSpeed(maximum), SpeedLongitude = 0, SpeedLatitude = 0 };
+            return state;
+        }
+    }
+
+    public string? DanglingLink()
+    {
+        foreach (var site in _sites)
+            if (site.UfoUniqueId != 0 && !_ufos.Exists(ufo => ufo.UniqueId == site.UfoUniqueId)) return $"Mission site {site.DeploymentId} {site.Id} belongs to a UFO that is gone.";
+        foreach (var owner in campaign.BaseStates)
+        {
+            if (owner.RetaliationMissionId is { } mission && !_missions.Exists(candidate => candidate.Id == mission)) return $"Base {owner.Id} has a retaliation mission that is gone.";
+            foreach (var craft in owner.Crafts)
+                if (craft.Logistics.Destination is { } destination && Resolve(destination) is null) return $"Craft {craft.Id} of base {owner.Id} flies to a target that is gone.";
+        }
+        return null;
+    }
+
+    // The place that a save records for the target of a UFO may be that of another UFO off the globe.
+    private static WorldPosition OfUfo(WorldPosition saved) =>
+        saved.IsNormalized || !double.IsFinite(saved.Longitude) || !(Math.Abs(saved.Latitude) <= RawLatitudeLimit)
+            ? saved : WorldPosition.Fold(saved.Longitude, saved.Latitude);
 
     private void Validate()
     {
@@ -495,7 +605,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                     throw new InvalidDataException("Unknown UFO mission; the save is corrupt.");
                 // Ufo::load accepts any wave number, including negative values from old saves;
                 // an out-of-range wave only matters when AlienMission::ufoReachedWaypoint reads
-                // it, and the arrival preflight stops time there instead of rejecting the save.
+                // it, and the arrival refuses its tick there instead of rejecting the save.
                 if (!rules.UfoTrajectories.TryGet(ufo.TrajectoryId, out var trajectory))
                     throw new InvalidDataException("Unknown UFO trajectory; the save is corrupt.");
                 var waypoints = rules.UfoTrajectories[trajectory].Value.Waypoints;
@@ -506,7 +616,10 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
             if (ufo.SecondsRemaining < 0 || ufo.Damage < 0)
                 throw new InvalidDataException("UFO counters cannot be negative.");
             ValidateReference(ufo.Destination, "UFO destination");
-            if (ufo.Destination is null && !(_baseDefense is { } window && window.UfoUniqueId == ufo.UniqueId))
+            // A load gives every UFO one, so this looks at a promoted tick's live state, where a shot down UFO has none
+            // (DogfightState's setDestination(0)) for as long as its crash site lasts, and one that attacks a base none either.
+            if (ufo.Destination is null && ufo.Status is not (UfoStatus.Crashed or UfoStatus.Destroyed) &&
+                !(_baseDefense is { } window && window.UfoUniqueId == ufo.UniqueId))
                 throw new InvalidDataException("A UFO must have a destination.");
         }
 
@@ -606,91 +719,6 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         if (reference.Kind != WorldTargetKind.Craft) ValidatePosition(reference.Position, what);
         else if (!double.IsFinite(reference.Position.Longitude) || !double.IsFinite(reference.Position.Latitude))
             throw new InvalidDataException($"A {what} position is not finite.");
-    }
-
-    /// <summary>The reason live world state blocks time until its handlers exist.</summary>
-    private string? LiveWorldReason(CampaignTimeTrigger highest, CampaignTimeSpeed speed)
-    {
-        // Opt-in timing of each step (CampaignTimeProfile); a no-op without a profile.
-        const string Step = CampaignTimeProfile.WorldPrefix;
-        var steps = new CampaignTimeProfile.Steps(campaign.ActiveTimeProfile);
-        _pass.BeginWorld(highest);
-        steps.Mark(Step + nameof(WorldPreflightPass.BeginWorld));
-        if (FlightFuelValuesReason(highest) is { } fuelValuesReason) return fuelValuesReason;
-        steps.Mark(Step + nameof(FlightFuelValuesReason));
-        var interruptionReason = MissionInterruptionReason(highest, out var guaranteedResearch);
-        steps.Mark(Step + nameof(MissionInterruptionReason));
-        if (interruptionReason is not null) return interruptionReason;
-        var destructionReason = AlienBaseDestructionReason(highest, ref guaranteedResearch);
-        steps.Mark(Step + nameof(AlienBaseDestructionReason));
-        if (destructionReason is not null) return destructionReason;
-        _pass.DailyResearchForecast = guaranteedResearch;
-        if (PrepareDailyGeneratedWaveForecasts(highest, guaranteedResearch) is { } generationReason) return generationReason;
-        steps.Mark(Step + nameof(PrepareDailyGeneratedWaveForecasts));
-        if (PrepareMissionCounterForecasts(highest) is { } counterReason) return counterReason;
-        steps.Mark(Step + nameof(PrepareMissionCounterForecasts));
-        if (SiteDiscoveryReason(highest) is { } discoveryReason) return discoveryReason;
-        steps.Mark(Step + nameof(SiteDiscoveryReason));
-        if (SiteFollowerWorkReason(highest) is { } followerWorkReason) return followerWorkReason;
-        steps.Mark(Step + nameof(SiteFollowerWorkReason));
-        if (SiteUfoRepairReason(highest) is { } repairReason) return repairReason;
-        steps.Mark(Step + nameof(SiteUfoRepairReason));
-        if (PrepareSiteResearch(highest) is { } siteResearchReason) return siteResearchReason;
-        steps.Mark(Step + nameof(PrepareSiteResearch));
-        if (HuntingReason(highest, speed) is { } huntingReason) return huntingReason;
-        steps.Mark(Step + nameof(HuntingReason));
-        if (SiteResearchUfoWorkReason(highest) is { } siteFlightReason) return siteFlightReason;
-        steps.Mark(Step + nameof(SiteResearchUfoWorkReason));
-        if (PrepareHuntingGeneratedWaveForecasts(highest, guaranteedResearch) is { } huntBirthReason) return huntBirthReason;
-        steps.Mark(Step + nameof(PrepareHuntingGeneratedWaveForecasts));
-        // The hunting and new-leader forecasts are final here. The UFO steps up to the half-hour step
-        // share one flight projection per UFO (ADR 0033); the window closes before the flight fuel
-        // step swaps the hunting craft forecast that projections read, and on every refusal.
-        _pass.SharedFlightsReady = true;
-        try
-        {
-            if (SharedFlightStepsReason(highest, guaranteedResearch, ref steps) is { } sharedReason) return sharedReason;
-        }
-        finally
-        {
-            _pass.SharedFlightsReady = false;
-        }
-        if (FlightFuelRefundReason(highest) is { } fuelRefundReason) return fuelRefundReason;
-        steps.Mark(Step + nameof(FlightFuelRefundReason));
-        var eventReason = EventSchedulingReason(highest);
-        steps.Mark(Step + nameof(EventSchedulingReason));
-        return eventReason;
-    }
-
-    /// <summary>The world preflight steps that read the shared flight projection (ADR 0033).</summary>
-    private string? SharedFlightStepsReason(CampaignTimeTrigger highest, IReadOnlySet<string>? guaranteedResearch,
-        ref CampaignTimeProfile.Steps steps)
-    {
-        const string Step = CampaignTimeProfile.WorldPrefix;
-        var ufoReason = UfoMovementReason(highest);
-        steps.Mark(Step + nameof(UfoMovementReason));
-        if (ufoReason is not null) return ufoReason;
-        var missionReason = MissionSchedulingReason(highest, guaranteedResearch);
-        steps.Mark(Step + nameof(MissionSchedulingReason));
-        if (missionReason is not null) return missionReason;
-        if (ArrivalContactLossReason(highest) is { } arrivalLossReason) return arrivalLossReason;
-        steps.Mark(Step + nameof(ArrivalContactLossReason));
-        var alienBaseReason = AlienBaseActivityReason(highest, guaranteedResearch);
-        steps.Mark(Step + nameof(AlienBaseActivityReason));
-        if (alienBaseReason is not null) return alienBaseReason;
-        var baseDetectionReason = UfoBaseDetectionReason(highest);
-        steps.Mark(Step + nameof(UfoBaseDetectionReason));
-        if (baseDetectionReason is not null) return baseDetectionReason;
-        var siteReason = SiteTimingReason(highest);
-        steps.Mark(Step + nameof(SiteTimingReason));
-        if (siteReason is not null) return siteReason;
-        if (UfoSiteConversionsReason(highest) is { } conversionReason) return conversionReason;
-        steps.Mark(Step + nameof(UfoSiteConversionsReason));
-        if (ObjectiveBasePatrolReason(highest) is { } patrolReason) return patrolReason;
-        steps.Mark(Step + nameof(ObjectiveBasePatrolReason));
-        var detectionReason = UfoHalfHourReason(highest, guaranteedResearch);
-        steps.Mark(Step + nameof(UfoHalfHourReason));
-        return detectionReason;
     }
 
     private CampaignWorldUfoDetails UfoDetails(UfoSnapshot ufo)

@@ -1,6 +1,8 @@
 # 0033: Atomic tick preflight with shared per-tick flight projection
 
-Status: accepted for Phase 6 branch 5 (kickoff decision, 2026-10-12).
+Status: accepted for Phase 6 branch 5 (kickoff decision, 2026-10-12). Superseded: the shared projection, its recomputation in the
+tests (`VerifySharedFlights`) and the forecast that read them went with Phase 8 branch 6 S9, and the
+preflight of a whole tick with S14: what a tick does is checked where it does it ([ADR 0058](0058-longer-ticks-on-a-shadow.md)). The text below is history.
 
 ## Problem
 
@@ -37,13 +39,14 @@ The shared projection is constrained because its inputs change during the prefli
 - The cached value is `ProjectFlightTarget(UfoForFlight(ufo))` per UFO index. It is filled no
   earlier than after `PrepareHuntingGeneratedWaveForecasts`, when `RetargetForecast` and
   `NewLeaderFlightForecast` are final, and read only up to the end of the half-hour step; other
-  callers compute directly.
-- `FlightFuelRefundReason` temporarily swaps `HuntingCraftForecast` and computes directly. Any other
+  callers compute directly. (Phase 8 branch 6 S7 deleted `NewLeaderFlightForecast` and the step
+  `PrepareHuntingGeneratedWaveForecasts`; S9 and S10 deleted the rest, `RetargetForecast` and the pass included.)
+- `FlightFuelRefundReason` (gone since Phase 8 branch 6 S10) temporarily swaps `HuntingCraftForecast` and computes directly. Any other
   temporary swap is bypassed the same way.
 - Hunting and escorting UFOs are not stored: steps inside the window can still create the hunting
   craft forecast their projection reads.
-- The `ForecastUfoStep` status is not stored: it reads `SuppressedUfoSites`, which
-  `UfoSiteConversionsReason` fills during the window.
+- The `ForecastUfoStep` status is not stored: it read `SuppressedUfoSites`, which
+  `UfoSiteConversionsReason` filled during the window. Both are gone since Phase 8 branch 6 S6.
 - A test-only mode recomputes every cached read and asserts equality. It runs over the public
   compatibility tests and the private corpus.
 

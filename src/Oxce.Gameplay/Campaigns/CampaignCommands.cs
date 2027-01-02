@@ -53,7 +53,7 @@ public sealed record UfoContactDetected(int UniqueId, bool Hyperwave) : ICampaig
     public int Sound { get; init; } = -1;
 }
 
-/// <summary>A detected UFO lost at arrival with followers; reported before the flight pass returns.</summary>
+/// <summary>A detected UFO lost with followers: at its last waypoint, or in the half hour that no radar sees it.</summary>
 public sealed record UfoContactLost(int UniqueId) : ICampaignEvent
 {
     /// <summary>The UFO's marker id when it was lost, for UfoLostState's name (Ufo::getName).</summary>

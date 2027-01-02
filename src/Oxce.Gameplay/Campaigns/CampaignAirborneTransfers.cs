@@ -89,11 +89,11 @@ public sealed partial class CampaignState
         _handlers.Operation<ICampaignCraftRebase>().Rebased(type, craft.Id, origin.Id, destination.Id);
         var target = CampaignWorld.BaseReference(destination);
         if (sendHome)
-            state = CampaignWorld.SetDestination(lowFuel ? state with { LowFuel = true } : state, speed, target);
+            state = CampaignWorld.Launch(lowFuel ? state with { LowFuel = true } : state, speed, target);
         else if (lowFuel)
-            state = CampaignWorld.SetDestination(state with { LowFuel = true }, speed, target);
+            state = CampaignWorld.Launch(state with { LowFuel = true }, speed, target);
         else if (returning)
-            state = CampaignWorld.SetDestination(state with { LowFuel = false }, speed, target);
+            state = CampaignWorld.Launch(state with { LowFuel = false }, speed, target);
         destination.Crafts.Add(craft with { Logistics = state });
     }
 

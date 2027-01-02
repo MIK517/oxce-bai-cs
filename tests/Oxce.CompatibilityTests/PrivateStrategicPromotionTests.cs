@@ -9,16 +9,16 @@ using Xunit;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// Phase 7 branch 8 S12 (ADR 0038, ADR 0035 "Promotion"): the cost of promoting a tick on every staged campaign save, measured
-/// before any forecast goes. The mechanism's own steps are timed (the shadow copy, the adoption of an unchanged shadow) and
+/// Phase 7 branch 8 S12 (ADR 0038, ADR 0035 "Promotion"): the cost of promoting a tick on every staged campaign save. The
+/// mechanism's own steps are timed (the shadow copy, the adoption of an unchanged shadow) and
 /// one hour is played on a shadow and adopted, which must leave the campaign where a control that played the hour directly is.
 /// The measurements go to artifacts/private-promotion-measurements.json.
 /// </summary>
 [Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateStrategicPromotionTests
 {
-    // Real mods run with the production forecast work bounds (branch 6 S3).
-    public PrivateStrategicPromotionTests() => Oxce.Gameplay.Campaigns.World.CampaignWorld.ProductionWorkBounds = true;
+    // A day of a real mod costs too much with every five-second tick on a shadow (ADR 0058).
+    public PrivateStrategicPromotionTests() => CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
@@ -63,17 +63,17 @@ public sealed class PrivateStrategicPromotionTests
                         adoptMilliseconds.Add(watch.Elapsed.TotalMilliseconds);
                     }
                     // An unchanged shadow adopts to the same state.
-                    Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+                    StrategicWorldTestSupport.AssertSameState(control.Capture(), campaign.Capture());
 
-                    // One hour played on a shadow and adopted is the hour played directly.
+                    // One hour played on a shadow and adopted is the hour played with no tick on a shadow.
                     var time = campaign.Time;
                     var shadow = campaign.CreateShadow();
                     var hour = new AdvanceCampaignTime(720) { SelectedSpeed = CampaignTimeSpeed.OneHour };
                     var shadowResult = shadow.Execute(hour);
-                    var controlResult = control.Execute(hour);
+                    var controlResult = StrategicWorldTestSupport.Direct(() => control.Execute(hour));
                     campaign.AdoptFrom(shadow);
                     Assert.Equal(controlResult.Events.Count, shadowResult.Events.Count);
-                    Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+                    StrategicWorldTestSupport.AssertSameState(control.Capture(), campaign.Capture());
                     Assert.NotEqual(time, campaign.Time);
                     Assert.Equal(control.Random.State, campaign.Random.State);
 

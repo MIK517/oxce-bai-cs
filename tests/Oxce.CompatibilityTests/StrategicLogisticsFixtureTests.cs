@@ -28,6 +28,17 @@ public sealed class StrategicLogisticsFixtureTests
         Assert.Equivalent(first, second.Campaign.Capture(), strict: true);
     }
 
+    [Theory]
+    [InlineData(30_000_000, 30_000_000, 0, false)]
+    [InlineData(30_000_000, 29_999_999, 1.01, true)]
+    [InlineData(0, 21_474_837, 0, true)]
+    [InlineData(4_000_000_000, 3_999_999_999, 0.5, false)]
+    [InlineData(10, double.MaxValue, 0, true)]
+    [InlineData(10, double.PositiveInfinity, 0, true)]
+    [InlineData(10, double.NaN, 0, true)]
+    public void StoresPastTheReferencesRangeAreComparedAndNeverFail(long capacity, double used, double offset, bool overfull) =>
+        Assert.Equal(overfull, StrategicLogisticsMath.StoresOverfull(capacity, used, offset));
+
     [Fact]
     public void LogisticsArithmeticMatchesExtractedReferenceMethods()
     {

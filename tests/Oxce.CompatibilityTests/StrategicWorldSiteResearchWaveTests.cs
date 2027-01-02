@@ -61,10 +61,7 @@ public sealed class StrategicWorldSiteResearchWaveTests
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(66));
         if (excessive)
         {
-            var before = campaign.Capture();
-            var error = Assert.Throws<InvalidDataException>(() => campaign.Execute(new AdvanceCampaignTime(1)));
-            Assert.Equal("Immediate mission waves exceed the supported work limit.", error.Message);
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
+            AssertTimeRefused(campaign, "Immediate mission waves exceed the supported work limit.");
         }
         else
         {

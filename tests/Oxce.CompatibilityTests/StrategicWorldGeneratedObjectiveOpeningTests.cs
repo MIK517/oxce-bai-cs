@@ -81,7 +81,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         Assert.Empty(campaign.Capture().World.Ufos);
         Assert.Empty(campaign.Capture().World.Missions);
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_ALIEN_BASE", int.MaxValue), content,
-            new SplitMix64RandomSource(41)), "Base objective IDs are exhausted or collide.");
+            new SplitMix64RandomSource(41)), OutOfRange("the day's tick"));
         var atCapacity = initial with
         { Regions = [initial.Regions[0] with { ActivityAlien = [int.MaxValue - points] }, .. initial.Regions.Skip(1)] };
         campaign = CampaignState.Restore(atCapacity, content, new SplitMix64RandomSource(41));
@@ -113,7 +113,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             Assert.Equal(int.MaxValue, campaign.Capture().NextIds["STR_ALIEN_BASE"]);
             Reload(content, campaign, seed, "generated-alternative-base-capacity.sav");
             AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_ALIEN_BASE", int.MaxValue), content,
-                new SplitMix64RandomSource(seed)), "Base objective IDs are exhausted or collide.");
+                new SplitMix64RandomSource(seed)), OutOfRange("the day's tick"));
             var twoSources = initial.WithNextId("STR_ALIEN_BASE", 7) with
             {
                 World = initial.World with
@@ -175,7 +175,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             AdvanceUnblocked(campaign, 1);
             Assert.Equal(2, campaign.Capture().World.AlienBases.Count);
             AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_ALIEN_BASE", int.MaxValue), content,
-                new SplitMix64RandomSource(seed)), "Base objective IDs are exhausted or collide.");
+                new SplitMix64RandomSource(seed)), OutOfRange("the day's tick"));
         }
     }
 
@@ -228,7 +228,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)),
-            "Base objective IDs are exhausted or collide.");
+            IdentityHeld("STR_ALIEN_BASE", shiftedId));
         initial = initial with
         { World = initial.World with { AlienBases = [initial.World.AlienBases[0], initial.World.AlienBases[1] with { Id = 9 }] } };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)),
@@ -285,7 +285,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
                 Assert.Single(campaign.Capture().Countries, country => country.NewPact);
             }
             AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_ALIEN_BASE", int.MaxValue), content,
-                new SplitMix64RandomSource(seed)), "Base objective IDs are exhausted or collide.");
+                new SplitMix64RandomSource(seed)), OutOfRange(hunting ? "the half hour's tick" : "the day's tick"));
         }
     }
 
@@ -310,7 +310,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)),
-            "Base objective IDs are exhausted or collide.");
+            IdentityHeld("STR_ALIEN_BASE", 7));
         var safe = initial with
         { World = initial.World with { AlienBases = [initial.World.AlienBases[0], initial.World.AlienBases[1], initial.World.AlienBases[2] with { Id = 10 }] } };
         var campaign = Reload(content, CampaignState.Restore(safe, content, new SplitMix64RandomSource(41)),
@@ -366,7 +366,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             { AlienBases = [initial.World.AlienBases[0], new(3, "OBJECTIVE_OPENING_SOURCE", "RACE_A", 0.2, 0.1)] },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)),
-            "Base objective IDs are exhausted or collide.");
+            OutOfRange("the day's tick"));
     }
 
     private static RuntimeContent GeneratedObjectiveOpeningContent(int objective, bool hunting = false,

@@ -1,31 +1,23 @@
 namespace Oxce.Gameplay.Campaigns;
 
-/// <summary>Single-writer simulation effects. Preflight must not mutate state.</summary>
+/// <summary>Single-writer simulation effects.</summary>
 public interface ICampaignTimeEffects
 {
+    /// <summary>What holds the clock before the next tick, or null. It changes nothing.</summary>
     string? Preflight(CampaignTime nextTime, CampaignTimeTrigger highestTrigger);
 
     /// <returns>True to pause before the next tick, after all current handlers finish.</returns>
     bool Apply(CampaignTime current, CampaignTimeTrigger trigger);
 
     /// <summary>
-    /// Stage points of the next tick (ADR 0035), read after its preflight passes: bit <c>1 &lt;&lt; level</c> means
-    /// the rest of the tick after that trigger level is preflighted again on the state the level leaves.
+    /// True when the tick that passed the last preflight is promoted (ADR 0058): by its
+    /// level, from ten minutes on, or for an event that is due in its five seconds.
     /// </summary>
-    int StagePoints(CampaignTime nextTime, CampaignTimeTrigger highestTrigger) => 0;
-
-    /// <summary>Checks every later stage on a shadow copy without changing this state; null when all pass.</summary>
-    string? PreflightStages(CampaignTime nextTime, CampaignTimeTrigger highestTrigger, int stagePoints) => null;
-
-    /// <summary>Preflights the rest of the current tick on real state after a stage point; it must pass.</summary>
-    void Restage(CampaignTime current, CampaignTimeTrigger remainingHighestTrigger) { }
-
-    /// <summary>True when the last preflight passed with unproven marks, so the tick is promoted (ADR 0035, "Promotion").</summary>
     bool HasPromotion => false;
 
     /// <summary>
-    /// Runs the marked tick on a shadow and adopts it when its handlers complete; returns the refusal, with nothing changed,
-    /// when they meet a case they cannot run.
+    /// Runs the tick on a shadow and adopts it when its handlers complete; returns the refusal, with nothing changed, when they meet
+    /// a case they cannot run.
     /// </summary>
     string? Promote(CampaignTime nextTime, CampaignTimeTrigger highestTrigger, out bool paused)
     {
@@ -63,10 +55,6 @@ public static class CampaignTimeDispatcher
             var next = current.Advance(out var highest);
             blocked = effects.Preflight(next, highest);
             if (blocked is not null) break;
-            // A stage point after the five-second level would have nothing left to check. A stage recheck that finds an
-            // exhausted forecast budget leaves a mark, and the tick is promoted (ADR 0048, part 1).
-            var stages = effects.HasPromotion ? 0 : effects.StagePoints(next, highest) & ((2 << (int)highest) - 2);
-            if (stages != 0 && (blocked = effects.PreflightStages(next, highest, stages)) is not null) break;
             if (effects.HasPromotion)
             {
                 if ((blocked = effects.Promote(next, highest, out var promotedPause)) is not null) break;
@@ -78,11 +66,7 @@ public static class CampaignTimeDispatcher
             }
             current = next;
             // A popup pause is observed by the outer loop, never between handlers.
-            for (var trigger = (int)highest; trigger >= 0; trigger--)
-            {
-                paused |= effects.Apply(current, (CampaignTimeTrigger)trigger);
-                if ((stages & (1 << trigger)) != 0) effects.Restage(current, (CampaignTimeTrigger)(trigger - 1));
-            }
+            for (var trigger = (int)highest; trigger >= 0; trigger--) paused |= effects.Apply(current, (CampaignTimeTrigger)trigger);
             counts[(int)highest]++;
             completed++;
         }

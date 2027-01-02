@@ -20,7 +20,7 @@ internal sealed partial class CampaignWorld
     /// would see and draw the same random values, and records the first outcome the port cannot apply;
     /// the live step only runs after a forecast that found none.
     /// </summary>
-    private sealed class InterceptionWorld(CampaignWorld world, bool forecast, IReadOnlyList<Dogfight> windows) : IDogfightWorld
+    private sealed class InterceptionWorld(CampaignWorld world, bool forecast, IReadOnlyList<Dogfight>? forecastWindows = null) : IDogfightWorld
     {
         private readonly Dictionary<InterceptionCraftKey, CraftLogisticsState> _crafts = [];
         private readonly Dictionary<int, UfoSnapshot> _ufos = [];
@@ -32,17 +32,11 @@ internal sealed partial class CampaignWorld
 
         public string? Reason { get; private set; }
 
-        internal CampaignWorld Owner => world;
-
-        /// <summary>The windows the step's experience award reads (a window's own view holds those open when it was made).</summary>
-        internal IReadOnlyList<Dogfight> Windows => windows;
-
         /// <summary>
-        /// The same step view over another world (S15e, branch audit X-H2): the open windows are that world's own list, or else
-        /// <paramref name="copiedWindows"/>, the copies of this view's windows.
+        /// The debriefing's proof, whose real outcome draws anew after other changes, so that a retaliation must stand for every alien base
+        /// it may draw and not for the one of this forecast.
         /// </summary>
-        internal InterceptionWorld CopyTo(CampaignWorld target, IReadOnlyList<Dogfight> copiedWindows) =>
-            new(target, forecast, ReferenceEquals(windows, world._interceptions) ? target._interceptions : copiedWindows);
+        public bool DrawsMayDiffer { get; init; }
 
         public IRandomSource Random => world.Campaign.Random;
         public CampaignInterceptionSettings Settings => Rules.Campaign.Interception;
@@ -137,8 +131,9 @@ internal sealed partial class CampaignWorld
 
         public void DogfightExperience()
         {
-            // GeoscapeState::handleDogfightExperience: every window whose UFO is down awards once.
-            foreach (var window in windows)
+            // GeoscapeState::handleDogfightExperience: every window that is open or about to open now and whose UFO is down awards
+            // once. A forecast reads its copies, which are all, as no window waits to open between two ticks.
+            foreach (var window in forecastWindows ?? world.OpenAndPendingInterceptions)
             {
                 if (!window.FiredAtLeastOnce || window.ExperienceAwarded || !(window.Ufo.IsCrashed || window.Ufo.IsDestroyed)) continue;
                 AwardExperience(window);
@@ -210,12 +205,11 @@ internal sealed partial class CampaignWorld
                 return;
             }
             var speedRadian = WorldGeometry.RadianSpeed(snapshot.Speed);
-            var vector = WorldGeometry.SpeedVector(snapshot.Position, destination.Position, speedRadian);
-            var moved = WorldGeometry.Move(snapshot.Position, destination.Position, speedRadian, vector);
-            SetUfo(snapshot with
+            var (place, to) = (snapshot.Place, world.DestinationPlace(snapshot, destination));
+            var vector = WorldGeometry.SpeedVector(place, to, speedRadian);
+            var moved = snapshot.At(WorldGeometry.MoveRaw(place, to, speedRadian, vector, WorldGeometry.Distance(place, to)));
+            SetUfo(moved with
             {
-                Longitude = moved.Longitude,
-                Latitude = moved.Latitude,
                 SpeedRadian = speedRadian,
                 SpeedLongitude = vector.Longitude,
                 SpeedLatitude = vector.Latitude,
@@ -386,18 +380,28 @@ internal sealed partial class CampaignWorld
                 Fail("A retaliation mission without waves cannot start.");
                 return;
             }
-            if (rule.OperationType != RuntimeMissionOperationType.Space && world.MissionOperationReason(rule, region) is { } operationReason)
-            {
-                Fail(operationReason);
-                return;
-            }
             if (!Rules.Regions.TryGet(region, out var regionHandle))
             {
                 Fail("A retaliation region is not defined.");
                 return;
             }
+            // AlienMission::setRegion takes the fallback region unchecked. The reference throws where the start reads it, for an
+            // operation base in the region or for a new one. Any other mission begins, and a load before its first wave interrupts it
+            // (AlienMission::load): here it begins as that load leaves it, so that a battle can always end (ADR 0045).
+            var regionRule = Rules.Regions[regionHandle].Value;
+            var undefinedRegion = regionRule.MissionRegionId.Length != 0 && regionRule.MissionRegion is null;
+            if (undefinedRegion && OperationReadsRegion(rule, world._alienBases.Count + _createdBases.Count))
+            {
+                Fail("A retaliation region's mission region is not defined.");
+                return;
+            }
+            if (DrawsMayDiffer && rule.OperationType != RuntimeMissionOperationType.Space && world.MissionOperationReason(rule, region) is { } operationReason)
+            {
+                Fail(operationReason);
+                return;
+            }
             var id = NextId("ALIEN_MISSIONS");
-            var missionRegion = Rules.Regions[regionHandle].Value.MissionRegionId is { Length: > 0 } remapped ? remapped : region;
+            var missionRegion = regionRule.MissionRegionId.Length != 0 ? regionRule.MissionRegionId : region;
             var spawnTimer = rule.Waves[0].SpawnTimer;
             if (spawnTimer > int.MaxValue)
             {
@@ -417,29 +421,52 @@ internal sealed partial class CampaignWorld
                     return;
                 }
             }
+            if (undefinedRegion) created = RestoreMission(created, Rules);
             if (forecast) _createdMissions.Add(created);
             else world._missions.Add(created);
         }
 
-        private Dictionary<string, int>? _baseMarkers;
+        private readonly List<AlienBaseSnapshot> _createdBases = [];
         private ActivityRange[]? _baseRegionScores;
         private ActivityRange[]? _baseCountryScores;
         private int _basePopulation = -1;
         private long _baseWork;
 
-        // The forecast of AlienMission::start's operation base: the same draws as the live step, and a base about
-        // to be spawned reserves its marker ID and activity as mission scripts do. Several retaliations in one
-        // step share the reservation.
+        // The forecast of AlienMission::start's operation base: the draws of the live step, a base of an earlier window's
+        // retaliation among the candidates. A base about to be spawned reserves its activity as mission scripts do, shared by
+        // the retaliations of one step, and takes its number after its mission's from the counter of its marker, which the UFOs
+        // that come down in the step (STR_CRASH_SITE, STR_LANDING_SITE) and the later missions draw from too (S16b).
         private string? OperationBaseReason(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, string region)
         {
-            var (selected, spawn) = world.PlanMissionOperation(mission, rule);
-            if (selected is not null || spawn is null) return null;
-            _baseMarkers ??= new(StringComparer.Ordinal);
-            _baseRegionScores ??= world.Campaign.RegionStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
-            _baseCountryScores ??= world.Campaign.CountryStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
-            if (_basePopulation < 0) _basePopulation = world._alienBases.Count;
-            return world.ReserveOperationBaseCreation([(Rules.AlienMissions.GetRequired(mission.RuleId), region)], _baseMarkers,
-                _baseRegionScores, _baseCountryScores, ref _basePopulation, ref _baseWork);
+            AlienBaseSnapshot? selected;
+            WorldPosition? spawn;
+            // What the live step would refuse is the forecast's answer: a deployment or a zone that the rules do not define.
+            try
+            {
+                (selected, spawn) = world.PlanMissionOperation(mission, rule, _createdBases);
+                if (selected is not null)
+                    return world.FirstOfItsNumber(selected, world._alienBases.Concat(_createdBases)) ? null : OperationBaseAmbiguousReason;
+                if (spawn is null) return null;
+                if (ReserveBase() is { } reserved) return reserved;
+            }
+            catch (Exception error) when (error is UnsupportedTickException or InvalidDataException) { return error.Message; }
+            var point = spawn.Value;
+            var deployment = rule.OperationBaseType!.Value;
+            var marker = Rules.AlienDeployments[deployment].Value.MarkerName;
+            var id = NextId(marker);
+            if (Reason is null && world.TargetIdentityHeld(marker, id)) return OperationBaseIdentityReason;
+            var position = WorldPosition.Create(point.Longitude, point.Latitude);
+            _createdBases.Add(new(id, Rules.AlienDeployments.GetExternalId(deployment), mission.Race, position.Longitude, position.Latitude));
+            return Reason;
+
+            string? ReserveBase()
+            {
+                _baseRegionScores ??= world.Campaign.RegionStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
+                _baseCountryScores ??= world.Campaign.CountryStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
+                if (_basePopulation < 0) _basePopulation = world._alienBases.Count;
+                return world.ReserveOperationBaseCreation([(Rules.AlienMissions.GetRequired(mission.RuleId), region)], [],
+                    _baseRegionScores, _baseCountryScores, ref _basePopulation, ref _baseWork, numbersAreDrawn: true);
+            }
         }
 
         private RuntimeAlienRaceRule? Race(string id)
@@ -466,7 +493,7 @@ internal sealed partial class CampaignWorld
             {
                 if (weight > int.MaxValue - total)
                 {
-                    Fail(ForecastLimits.RetaliationMissionWeightsRange);
+                    Fail(StrategicLimitReasons.RetaliationMissionWeightsRange);
                     return null;
                 }
                 total += weight;
@@ -488,7 +515,7 @@ internal sealed partial class CampaignWorld
                 total += weight;
                 if (total > int.MaxValue)
                 {
-                    Fail(ForecastLimits.RetaliationMissionWeightsRange);
+                    Fail(StrategicLimitReasons.RetaliationMissionWeightsRange);
                     return ("", null);
                 }
                 candidates.Add((entry.Id, entry.Value, total));
@@ -514,8 +541,10 @@ internal sealed partial class CampaignWorld
         }
 
         // The first country and the first region containing the UFO.
-        public void AddXcomActivity(DogfightUfo ufo, int score) =>
-            world.AddXcomActivity(new WorldPosition(ufo.Longitude, ufo.Latitude), score, AddActivity);
+        public void AddXcomActivity(DogfightUfo ufo, int score)
+        {
+            if (Ufo(ufo).RawPoint is null) world.AddXcomActivity(new WorldPosition(ufo.Longitude, ufo.Latitude), score, AddActivity);
+        }
 
         private void AddActivity(bool country, int index, List<int> history, int score)
         {
@@ -523,7 +552,7 @@ internal sealed partial class CampaignWorld
             var next = (long)current + score;
             if (next is < int.MinValue or > int.MaxValue)
             {
-                Fail(ForecastLimits.XcomActivityRange);
+                Fail(StrategicLimitReasons.XcomActivityRange);
                 return;
             }
             if (forecast) _activity[(country, index)] = (int)next;

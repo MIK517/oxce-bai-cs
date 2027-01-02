@@ -1,6 +1,7 @@
 # ADR 0025: Strategic time dispatch and mobile save ownership
 
-Status: accepted, 2026-09-05.
+Status: accepted, 2026-09-05. The preflight asks only for what holds the clock since Phase 8 branch 6, and a longer tick runs on a shadow
+([ADR 0058](0058-longer-ticks-on-a-shadow.md)).
 
 ## Decision
 

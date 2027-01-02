@@ -54,7 +54,7 @@ public sealed class StrategicWorldNewbornSiteResearchTests
         AssertEventTickRuns(CampaignState.Restore(StrategicWorldSiteResearchDirectBirthTests.Snapshot(content), content, new SplitMix64RandomSource(17)), popped: ["NEWBORN_EVENT", "NEWBORN_EVENT"]);
         content = StrategicWorldSiteResearchDirectBirthTests.Content(duration: 0);
         AssertTimeBlocked(CampaignState.Restore(StrategicWorldSiteResearchDirectBirthTests.Snapshot(content).WithNextId("RESEARCH_BORN_MARKER", int.MaxValue - 1), content, new SplitMix64RandomSource(17)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class StrategicWorldNewbornSiteResearchTests
         var content = StrategicWorldSiteResearchDirectBirthTests.Content(duration: 0);
         var initial = StrategicWorldSiteResearchDirectBirthTests.Snapshot(content);
         AssertTimeBlocked(CampaignState.Restore(initial with { ResearchDiarySequence = ulong.MaxValue }, content, new SplitMix64RandomSource(17)),
-            "Mission research diary exceeds its supported population or identity range.");
+            "Research diary exceeds its supported population or identity range.");
         content = StrategicWorldSiteResearchDirectBirthTests.Content(duration: 0, interrupt: "MISSING_RESEARCH");
         AssertTimeBlocked(CampaignState.Restore(StrategicWorldSiteResearchDirectBirthTests.Snapshot(content), content, new SplitMix64RandomSource(17)),
             "Alien mission interruption references undefined research.");

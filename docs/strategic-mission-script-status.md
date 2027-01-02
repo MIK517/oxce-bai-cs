@@ -1,5 +1,8 @@
 # Monthly mission-script subsystem
 
+Since Phase 8 branch 6 the checks before the draws described below are gone: the tick or the command runs on a shadow, whose draws are checked where they are made
+([ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md)).
+
 Branch 4c; pinned reference `4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15`.
 
 Reference methods: `GeoscapeState::determineAlienMissions/processCommand`,

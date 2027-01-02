@@ -212,6 +212,15 @@ public static class SoldierGeneration
         if (template.Source is { } source) updated = ApplyNested(updated, source, rules, tags);
         if (!rules.Armors.TryGet(updated.Armor, out _))
             updated = updated with { Armor = rules.Armors.GetExternalId(rules.Soldiers.Rules[0].Value.Armor) };
+        // Soldier::load looks the two remembered armors up as well, and finds none for an unknown name. The port has no state for a
+        // medal's level below the first.
+        updated = updated with
+        {
+            ReplacedArmor = rules.Armors.TryGet(updated.ReplacedArmor, out _) ? updated.ReplacedArmor : "",
+            TransformedArmor = rules.Armors.TryGet(updated.TransformedArmor, out _) ? updated.TransformedArmor : "",
+            Commendations = updated.Commendations.Any(static medal => medal.DecorationLevel < 0)
+                ? Array.AsReadOnly(updated.Commendations.Select(static medal => medal with { DecorationLevel = Math.Max(0, medal.DecorationLevel) }).ToArray()) : updated.Commendations,
+        };
         if (updated.CurrentStats.GetValueOrDefault("mana") == 0 && rule.MaximumStats.GetValueOrDefault("mana") > 0)
         {
             var mana = checked((short)random.NextInclusive(rule.MinimumStats.GetValueOrDefault("mana"), rule.MaximumStats.GetValueOrDefault("mana")));

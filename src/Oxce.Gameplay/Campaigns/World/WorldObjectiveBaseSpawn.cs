@@ -18,16 +18,21 @@ internal static class WorldObjectiveBaseSpawn
     internal static RuleHandle<AlienDeploymentRuleFamily> Deployment(
         RuntimeRuleCatalog rules, RuntimeAlienMissionRule mission, MissionArea area, IRandomSource random)
     {
-        if (mission.SiteTypeId.Length != 0) return rules.AlienDeployments.GetRequired(mission.SiteTypeId);
+        if (mission.SiteTypeId.Length != 0) return Required(mission.SiteTypeId);
         if (rules.Campaign.Globe.Textures.TryGetValue(area.Texture, out var texture) && texture.Deployments.Count != 0)
         {
             var id = texture.Deployments.Count == 1 ? texture.Deployments.First().Key :
                 WorldAlienMissionGeneration.Choose(texture.Deployments, random);
             // A nonempty texture table is a required lookup, even if its weights
             // produce an empty ID. It does not use the emergency fallback.
-            return rules.AlienDeployments.GetRequired(id);
+            if (id.Length == 0) throw new InvalidDataException("Base objective texture weights select an unavailable deployment.");
+            return Required(id);
         }
-        return rules.AlienDeployments.GetRequired("STR_ALIEN_BASE_ASSAULT");
+        return Required("STR_ALIEN_BASE_ASSAULT");
+
+        // The reference reads a deployment that no rule defines through a null pointer.
+        RuleHandle<AlienDeploymentRuleFamily> Required(string name) => rules.AlienDeployments.TryGet(name, out var handle) ? handle
+            : throw new InvalidDataException("Base objective references an unavailable deployment.");
     }
 
     internal static Selection? Select(RuntimeRuleCatalog rules, RuntimeAlienMissionRule mission,
@@ -47,7 +52,7 @@ internal static class WorldObjectiveBaseSpawn
         var areas = WorldGeometry.MissionAreas(region, zone);
         RuleHandle<AlienDeploymentRuleFamily> selected = default;
         var wantsFake = false;
-        for (var attempt = 1; attempt <= 100; attempt++)
+        for (var attempt = 1; ; attempt++)
         {
             var area = areas[random.NextInclusive(0, areas.Count - 1)];
             var point = new WorldPosition(
@@ -66,6 +71,5 @@ internal static class WorldObjectiveBaseSpawn
             if (insideLand(point) && WorldGeometry.InsideRegion(region, point, ignoreTechnicalRegion) &&
                 insideFakeWater(point) == wantsFake) return new(point, selected);
         }
-        throw new InvalidOperationException("Base objective search exceeded its finite bound.");
     }
 }

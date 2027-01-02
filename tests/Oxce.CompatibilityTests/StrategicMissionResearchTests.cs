@@ -118,7 +118,8 @@ public sealed class StrategicMissionResearchTests
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         var before = campaign.Capture();
         Assert.Contains("diary", campaign.MissionResearch.GrantReason("CORE")!, StringComparison.Ordinal);
-        Assert.Throws<InvalidOperationException>(() => campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
+        // The grant itself runs on a tick's shadow, and meets the limit where it is passed.
+        Assert.Throws<UnsupportedTickException>(() => campaign.CreateShadow().MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
 
         content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
@@ -131,12 +132,6 @@ public sealed class StrategicMissionResearchTests
         campaign = CampaignState.Restore(CreateSnapshot(content, "Uncertain mission research"), content, new SplitMix64RandomSource(17));
         before = campaign.Capture();
         Assert.Null(campaign.MissionResearch.GrantReason("CORE"));
-        var forecast = campaign.MissionResearch.CreateForecast();
-        Assert.Null(forecast.Advance("CORE"));
-        Assert.Equal(["CORE"], forecast.GuaranteedResearch.Order(StringComparer.Ordinal));
-        Assert.Equal(["BONUS", "CORE", "OTHER"], forecast.PossibleResearch.Order(StringComparer.Ordinal));
-        Assert.Equal(["CORE"], forecast.GuaranteedExplicitTopics.Order(StringComparer.Ordinal));
-        Assert.Equal(["BONUS", "CORE", "OTHER"], forecast.PossibleExplicitTopics.Order(StringComparer.Ordinal));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY");
         Assert.Equal(2, campaign.Capture().ResearchDiary.Count);
@@ -173,14 +168,15 @@ public sealed class StrategicMissionResearchTests
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         var before = campaign.Capture();
         Assert.Equal("Mission research score exceeds the supported range.", campaign.MissionResearch.GrantReason("CORE"));
-        Assert.Throws<InvalidOperationException>(() => campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
+        // The grant itself runs on a tick's shadow, and meets the limit where it is passed.
+        Assert.Throws<SupportedRangeException>(() => campaign.CreateShadow().MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
     [Theory]
     [InlineData(50, false)]
     [InlineData(100, true)]
-    public void MissionEligibilityChargesGeographyListsBeforeExpensiveQueries(int candidates, bool blocked)
+    public void AGrantWhoseProofTakesMoreThanAMillionStepsIsTaken(int candidates, bool more)
     {
         var functions = string.Join(", ", Enumerable.Range(0, 120).Select(index => "DIARY_FUNCTION_" + index));
         var areas = string.Join(", ", Enumerable.Repeat("[180, 181, 20, 21]", 256));
@@ -196,21 +192,12 @@ public sealed class StrategicMissionResearchTests
             Countries = [],
             Regions = snapshot.Regions.Where(region => region.RuleId.StartsWith("DIARY_REGION_", StringComparison.Ordinal)).ToArray(),
         }, content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        var reason = campaign.MissionResearch.GrantReason("CORE");
-        if (blocked)
-        {
-            Assert.Equal("Mission research exceeds the supported discovery work limit.", reason);
-            // The grant itself checks with the budgets lifted (ADR 0048, audit S1-M2): the budget never stops it.
-            Assert.True(campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
-            Assert.True(campaign.ArcResearch.IsResearched("CORE"));
-        }
-        else
-        {
-            Assert.Null(reason);
-            campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY");
-            Assert.Equal("CORE", Assert.Single(campaign.Capture().ResearchDiary).RuleId);
-        }
+        var forecast = campaign.MissionResearch.CreateForecast();
+        Assert.Null(forecast.Advance("CORE"));
+        Assert.Equal(more, forecast.Work > 1_000_000);
+        // The bound of the proof is a literal one, 1,000,000,000 steps, and no budget that a tick lifts.
+        Assert.True(campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
+        Assert.Equal("CORE", Assert.Single(campaign.Capture().ResearchDiary).RuleId);
     }
 
     [Fact]
@@ -225,11 +212,10 @@ public sealed class StrategicMissionResearchTests
         Assert.Null(forecast.Advance("CORE"));
         Assert.Equal("Mission research exceeds the supported outcome limit.", forecast.Advance("CORE"));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
-        Assert.Equal(["CORE"], forecast.GuaranteedResearch.Order(StringComparer.Ordinal));
     }
 
     [Fact]
-    public void UnsafeRandomRewardAlternativeBlocksEvenWhenOtherChoiceFits()
+    public void AnUnsafeBonusBlocksTheProofOfEveryDrawAndTheGrantThatDrawsIt()
     {
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
             research:
@@ -242,8 +228,17 @@ public sealed class StrategicMissionResearchTests
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         var before = campaign.Capture();
         Assert.Equal("Mission research score exceeds the supported range.", campaign.MissionResearch.GrantReason("CORE"));
-        Assert.Throws<InvalidOperationException>(() => campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
+        // The grant itself refuses only the one that it draws.
+        var refused = 0;
+        for (ulong seed = 1; seed <= 12; seed++)
+        {
+            campaign = CampaignState.Restore(snapshot with { RandomState = seed }, content, new SplitMix64RandomSource(seed));
+            try { Assert.True(campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY")); }
+            catch (SupportedRangeException) { refused++; continue; }
+            Assert.Contains("SAFE", campaign.Capture().CompletedResearch);
+        }
+        Assert.InRange(refused, 1, 11);
     }
 
     [Fact]
@@ -270,10 +265,7 @@ public sealed class StrategicMissionResearchTests
             var choices = row.GetProperty("choices").EnumerateArray().Select(value => value.GetString()!).ToArray();
             var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
             var before = campaign.Capture();
-            var forecast = campaign.MissionResearch.CreateForecast();
-            Assert.Null(forecast.Advance("CORE"));
-            Assert.Equal(choices.Append("CORE").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal),
-                forecast.PossibleExplicitTopics.Order(StringComparer.Ordinal));
+            Assert.Null(campaign.MissionResearch.GrantReason("CORE"));
             Assert.Equivalent(before, campaign.Capture(), strict: true);
             for (ulong seed = 0; seed < 8; seed++)
             {
@@ -287,7 +279,7 @@ public sealed class StrategicMissionResearchTests
     }
 
     [Fact]
-    public void OrderedGrantsReserveRepeatedMissionValidationAndInterruptionPasses()
+    public void AGrantChargesItsPassesOverTheMissionsAndTheProofStopsAtItsBound()
     {
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
             research:
@@ -306,30 +298,31 @@ public sealed class StrategicMissionResearchTests
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         var before = campaign.Capture();
         var forecast = campaign.MissionResearch.CreateForecast();
-        for (var index = 0; index < 100; index++) Assert.Null(forecast.Advance("CORE"));
-        string? reason = null;
-        for (var index = 100; index < 600 && reason is null; index++) reason = forecast.Advance("CORE");
+        var start = forecast.Work;
+        Assert.Null(forecast.Advance("CORE"));
+        Assert.InRange(forecast.Work - start, 2 * 1001, 2 * 1001 + 100);
+        forecast.Work = CampaignState.MissionResearchForecast.MaximumWork - 2 * 1001;
+        var reason = forecast.Advance("CORE");
         Assert.Equal("Mission research exceeds the supported discovery work limit.", reason);
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
-    /// <summary>S19e2: a topic with a cost is skipped by one comparison in a grant's scan of the rules, so it is charged one step and not its dependency list: many large costed rules do not block a run of grants.</summary>
+    /// <summary>S19e2: a topic with a cost is skipped by one comparison in a grant's scan of the rules, so it is charged one step and not its dependency list.</summary>
     [Theory]
     [InlineData(400, 20, false)]
     [InlineData(400, 20, true)]
     public void GrantsChargeTheCostedTopicsTheyScanPastOneStepEach(int costed, int dependencies, bool free)
     {
         var deps = string.Join(", ", Enumerable.Repeat("CORE", dependencies));
-        // A free rule is examined, so its dependency list is charged in full and the same run is blocked.
+        // A free rule is examined, so its dependency list is charged in full.
         var extra = "research:\n  - {name: CORE, cost: 1}\n" +
             string.Concat(Enumerable.Range(0, 200).Select(index => $"  - {{name: TOPIC_{index}, cost: 1}}\n")) +
             string.Concat(Enumerable.Range(0, costed).Select(index => $"  - {{name: HEAVY_{index}, cost: {(free ? 0 : 5)}, dependencies: [{deps}]}}\n"));
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extra);
         var campaign = CampaignState.Restore(CreateSnapshot(content, "Costed scan"), content, new SplitMix64RandomSource(17));
         var forecast = campaign.MissionResearch.CreateForecast();
-        string? reason = null;
-        for (var index = 0; index < 200 && reason is null; index++) reason = forecast.Advance("TOPIC_" + index);
-        if (free) Assert.Equal("Mission research exceeds the supported discovery work limit.", reason);
-        else Assert.Null(reason);
+        Assert.Null(forecast.Advance("TOPIC_0"));
+        if (free) Assert.InRange(forecast.Work, costed * dependencies, long.MaxValue);
+        else Assert.InRange(forecast.Work, costed, costed * dependencies / 4);
     }
 }

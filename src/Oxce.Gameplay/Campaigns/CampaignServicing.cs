@@ -20,13 +20,15 @@ public sealed partial class CampaignState : ICampaignCraftFuelStock
     private void RegisterCraftServicing(CampaignCapabilityRegistry registry)
     {
         registry.Operation<ICampaignCraftFuelStock>(this);
-        registry.Preflight(CampaignPreflightOrder.Servicing, "craft servicing", (_, highest) =>
-            highest >= CampaignTimeTrigger.ThirtyMinutes ? PreflightServicing() : null);
         registry.Timed(CampaignTimeTrigger.OneHour, CampaignTimeOrder.HourCraftServicing, "craft servicing", ServiceCraftsHourly);
         registry.Timed(CampaignTimeTrigger.ThirtyMinutes, CampaignTimeOrder.ThirtyMinutesRefuel, "craft refuelling", RefuelCrafts);
     }
 
-    private string? PreflightServicing()
+    /// <summary>
+    /// What the readiness screen says of values that servicing cannot use, of every craft and facility as it stands. A tick checks
+    /// them only where it uses them (ADR 0058).
+    /// </summary>
+    private string? ServiceLimitation()
     {
         foreach (var owner in _bases)
         {
@@ -35,9 +37,9 @@ public sealed partial class CampaignState : ICampaignCraftFuelStock
                 var state = craft.Logistics;
                 var rule = _content.RuntimeRules.Crafts[craft.Rule].Value;
                 if (rule.RepairRate < 0 || rule.RefuelRate < 0 || (long)state.Fuel + rule.RefuelRate > int.MaxValue)
-                    return ForecastLimits.CraftServiceRateRange;
+                    return StrategicLimitReasons.CraftServiceRateRange;
                 if (!CraftLogistics.TryEffectiveServiceCapacities(rule, state.Weapons, _content.RuntimeRules, out var effective))
-                    return ForecastLimits.CraftServiceCapacityRange;
+                    return StrategicLimitReasons.CraftServiceCapacityRange;
                 foreach (var weapon in state.Weapons.OfType<CraftWeaponSnapshot>())
                 {
                     var weaponRule = _content.RuntimeRules.CraftWeapons.GetRequiredValue(weapon.RuleId);
@@ -45,12 +47,12 @@ public sealed partial class CampaignState : ICampaignCraftFuelStock
                     // More rounds than the maximum are legal: CraftWeapon::load does not clamp, only setAmmo does.
                     if (weaponRule.RearmRate < 0 || weaponRule.AmmoMaximum < 0 ||
                         (long)weapon.Ammo + weaponRule.RearmRate > int.MaxValue || (long)weaponRule.AmmoMaximum + Math.Max(0, clipSize - 1) > int.MaxValue)
-                        return ForecastLimits.CraftWeaponServiceValuesRange;
+                        return StrategicLimitReasons.CraftWeaponServiceValuesRange;
                 }
-                if (effective!.FuelMaximum < 0 || effective.ShieldMaximum < 0 ||
+                if (effective!.FuelMaximum < 0 ||
                     (long)state.Shield + rule.ShieldRechargeAtBase is < int.MinValue or > int.MaxValue ||
                     (long)state.Fuel + rule.RefuelRate - effective.FuelMaximum + state.ExcessFuel > int.MaxValue)
-                    return ForecastLimits.CraftServiceCapacityRange;
+                    return StrategicLimitReasons.CraftServiceCapacityRange;
             }
             foreach (var facility in owner.Facilities)
                 if (_content.RuntimeRules.Facilities[facility.Rule].Value.RearmRate < 0 || facility.Ammo < 0)
@@ -94,7 +96,7 @@ public sealed partial class CampaignState : ICampaignCraftFuelStock
                 var result = FacilityServicing.Rearm(facility.Ammo, rule.AmmoMaximum, rule.RearmRate,
                     facility.BuildTime, facility.AmmoMissingReported, rule.AmmoItem is not null,
                     rule.AmmoItem is { } stockItem ? owner.Items.GetValueOrDefault(stockItem) : 0);
-                if (rule.AmmoItem is { } item && result.Used != 0) ChangeServiceStock(owner, item, -result.Used);
+                if (rule.AmmoItem is { } item && result.Used != 0) TakeFromStores(owner, item, result.Used);
                 if (result.Notify) effects.Notify(new FacilityServiceMessage(owner.Id, facility.X, facility.Y,
                     "STR_NOT_ENOUGH_ITEM_TO_REARM_FACILITY_AT_BASE")
                 {
@@ -110,7 +112,8 @@ public sealed partial class CampaignState : ICampaignCraftFuelStock
     private static void ChangeServiceStock(BaseState owner, RuleHandle<ItemRuleFamily> item, int change)
     {
         var quantity = checked(owner.Items.GetValueOrDefault(item) + change);
-        if (quantity < 0) throw new InvalidDataException("Maintenance cannot consume unavailable stock.");
+        // An event may have left the stock below 0, where a refund is added all the same.
+        if (change < 0 && quantity < 0) throw new InvalidDataException("Maintenance cannot consume unavailable stock.");
         if (quantity == 0) owner.Items.Remove(item); else owner.Items[item] = quantity;
     }
 }

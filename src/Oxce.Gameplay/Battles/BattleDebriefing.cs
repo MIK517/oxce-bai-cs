@@ -352,7 +352,7 @@ internal sealed partial class BattleDebriefing
             if (research.Length != 0 && reason is null) reason = ResearchReason(campaign, research, BaseIsLost(campaign, battle, summonedRemoved));
         if (reason is null)
             foreach (var changes in new[] { SuccessCounters(deployment), FailureCounters(deployment) })
-                reason ??= campaign.CustomCounters.CapacityReason(changes, CampaignTimeTrigger.FiveSeconds);
+                reason ??= campaign.CustomCounters.CapacityReason(changes);
         // WeightedOptions::choose of the events: the total must fit the roll.
         if (reason is null && (info.SuccessEvents.Sum(static weight => (decimal)weight.Weight) > int.MaxValue || info.FailureEvents.Sum(static weight => (decimal)weight.Weight) > int.MaxValue))
             reason = "The deployment's event weights exceed the supported range.";
@@ -373,12 +373,7 @@ internal sealed partial class BattleDebriefing
     /// the stores of that base change (the recoveries, the bounty and the craft's reequipment), so every item that a free research needs counts as uncertain; a first base whose defense
     /// is <paramref name="lost"/> is removed first, which hands the grant to the next base.
     /// </summary>
-    private static string? ResearchReason(CampaignState campaign, string research, bool lost) =>
-        // A one-off check whose grant follows at once and does the same work: it runs as a promoted shadow's forecasts do,
-        // with the budgets lifted to their ceiling (UnbudgetedCeiling), past which alone the debriefing refuses (ADR 0048, S1-M2).
-        ForecastLimits.RunUnbudgeted(() => BudgetedResearchReason(campaign, research, lost));
-
-    private static string? BudgetedResearchReason(CampaignState campaign, string research, bool lost)
+    private static string? ResearchReason(CampaignState campaign, string research, bool lost)
     {
         var rules = campaign.Content.RuntimeRules;
         if (lost && campaign.MonthsPassed != -1)
@@ -395,11 +390,7 @@ internal sealed partial class BattleDebriefing
         List<RuleHandle<ItemRuleFamily>> uncertain = [];
         foreach (var entry in rules.Research.Rules)
             if (entry.Value.Cost == 0 && entry.Value.NeedItem && entry.Value.NeededItem is { } needed && rules.Items.TryGet(needed, out var item) && !uncertain.Contains(item)) uncertain.Add(item);
-        if (uncertain.Count == 0) return campaign.MissionResearch.GrantReason(research);
-        if (campaign.BaseStates.Count == 0 || !rules.Research.TryGet(research, out _)) return null;
-        // Each such item may or may not be in the first base's stores by then: the stock as it stands plus one is the most it can hold, and all of it may be missing.
-        var stocks = uncertain.ToDictionary(static item => item, item => campaign.BaseStates[0].Items.GetValueOrDefault(item) is var stock && stock < int.MaxValue ? stock + 1 : stock);
-        return campaign.MissionResearch.CreateForecast(firstBaseItems: stocks, uncertainFirstBaseItems: uncertain, firstBaseItemUncertainty: stocks).Advance(research);
+        return campaign.MissionResearch.GrantReason(research, uncertain);
     }
 
     /// <summary>The rows in <c>prepareDebriefing</c>'s order, with the abort's penalty added at once.</summary>

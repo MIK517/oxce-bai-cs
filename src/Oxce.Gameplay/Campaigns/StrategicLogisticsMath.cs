@@ -6,13 +6,12 @@ public static class StrategicLogisticsMath
     public static int AdjustedItemPrice(int basePrice, int coefficient) =>
         unchecked((int)((long)basePrice * coefficient / 100));
 
-    public static bool StoresOverfull(int capacity, double used, double offset = 0)
-    {
-        var scaled = (used + offset) * 100;
-        if (!double.IsFinite(scaled) || scaled < int.MinValue || scaled > int.MaxValue)
-            throw new InvalidDataException("Storage quantity exceeds the reference integer range.");
-        return (int)scaled > unchecked(capacity * 100);
-    }
+    /// <summary>
+    /// <c>Base::storesOverfull</c>: in hundredths of a store unit, the used space truncated. Past the reference's <c>int</c>, where its
+    /// result is undefined (21,474,836 units), the numbers are compared as they are: whoever asks can block a command, not fail.
+    /// </summary>
+    public static bool StoresOverfull(long capacity, double used, double offset = 0) =>
+        !(Math.Truncate((used + offset) * 100) <= capacity * 100.0);
 
     public static double TransferDistance(double sourceLongitude, double sourceLatitude,
         double destinationLongitude, double destinationLatitude)

@@ -108,7 +108,7 @@ internal sealed partial class BattleDebriefing
                 rule.BattleType is RuntimeBattleItem.FirearmBattleType or RuntimeBattleItem.MeleeBattleType)
             {
                 // The vehicle's fixed ammunition is recovered elsewhere (S5a, with the vehicle), so that slot is left out.
-                var skip = carrier.SoldierId is null && rule.VehicleArmor is not null && VehicleClipAmmo(rule) is not null ? rule.VehicleFixedAmmoSlot : -1;
+                var skip = carrier.SoldierId is null && rule.VehicleArmor is not null && CraftLogistics.VehicleClip(rule) is not null ? rule.VehicleFixedAmmoSlot : -1;
                 RecoverAmmoInWeapon(item, owner, skip);
             }
         }
@@ -211,19 +211,6 @@ internal sealed partial class BattleDebriefing
     /// <summary><c>SavedGame::isResearched</c> on a list: none needed, debug mode, or every one discovered.</summary>
     private bool Researched(RuleHandleList<ResearchRuleFamily> requirements) =>
         requirements.All(requirement => _campaign.ArcResearch.IsResearched(_rules.Research.GetExternalId(requirement)));
-
-    /// <summary><c>RuleItem::getVehicleClipAmmo</c>: the ammunition item of the vehicle's fixed slot, or null for none or a slot the item lacks.</summary>
-    private static RuleHandle<ItemRuleFamily>? VehicleClipAmmo(RuntimeItemRule rule) =>
-        rule.VehicleFixedAmmoSlot > -1 && rule.VehicleFixedAmmoSlot < rule.CompatibleAmmo.Count && rule.CompatibleAmmo[rule.VehicleFixedAmmoSlot].Count != 0
-            ? rule.CompatibleAmmo[rule.VehicleFixedAmmoSlot][0] : null;
-
-    /// <summary><c>RuleItem::getVehicleClipSize</c>: the rounds a vehicle holds.</summary>
-    private int VehicleClipSize(RuntimeItemRule rule) =>
-        VehicleClipAmmo(rule) is { } ammo ? _rules.Items[ammo].Value.ClipSize > 0 && rule.ClipSize > 0 ? rule.ClipSize : _rules.Items[ammo].Value.ClipSize : rule.ClipSize;
-
-    /// <summary><c>RuleItem::getVehicleClipsLoaded</c>: the clips that fill a vehicle (none without ammunition).</summary>
-    private int VehicleClipsLoaded(RuntimeItemRule rule) =>
-        VehicleClipAmmo(rule) is { } ammo ? _rules.Items[ammo].Value.ClipSize > 0 && rule.ClipSize > 0 ? rule.ClipSize / _rules.Items[ammo].Value.ClipSize : _rules.Items[ammo].Value.ClipSize : 0;
 
     private RuntimeUnitRule? StrategicUnit(BattleUnit unit) => _rules.Units.TryGet(unit.UnitType, out var handle) ? _rules.Units[handle].Value : null;
 
@@ -334,14 +321,15 @@ internal sealed partial class BattleDebriefing
             var stock = owner.Items.GetValueOrDefault(handle);
             var canBeAdded = Math.Min(stock, pair.Value);
             if (stock < pair.Value) _missingItems.Add(new DebriefingMissingItem(pair.Key, pair.Value - stock, craftType, craft.Id, state.Name));
-            if (VehicleClipAmmo(tank) is not { } ammo)
+            var rounds = CraftLogistics.VehicleClipSize(tank, _rules);
+            if (CraftLogistics.VehicleClip(tank) is not { } ammo)
             {
                 // A vehicle that needs no ammunition.
-                for (var count = 0; count < canBeAdded; count++) vehicles.Add(new CraftVehicleSnapshot(pair.Key, VehicleClipSize(tank)));
+                for (var count = 0; count < canBeAdded; count++) vehicles.Add(new CraftVehicleSnapshot(pair.Key, rounds));
                 CampaignState.TakeFromStores(owner, handle, canBeAdded);
                 continue;
             }
-            var perVehicle = VehicleClipsLoaded(tank);
+            var perVehicle = CraftLogistics.VehicleClipsLoaded(tank, _rules);
             var clipStock = owner.Items.GetValueOrDefault(ammo);
             if (clipStock < pair.Value * perVehicle)
                 _missingItems.Add(new DebriefingMissingItem(_rules.Items.GetExternalId(ammo), pair.Value * perVehicle - clipStock, craftType, craft.Id, state.Name));
@@ -350,7 +338,7 @@ internal sealed partial class BattleDebriefing
             if (canBeAdded <= 0) continue;
             for (var count = 0; count < canBeAdded; count++)
             {
-                vehicles.Add(new CraftVehicleSnapshot(pair.Key, VehicleClipSize(tank)));
+                vehicles.Add(new CraftVehicleSnapshot(pair.Key, rounds));
                 CampaignState.TakeFromStores(owner, ammo, perVehicle);
             }
             CampaignState.TakeFromStores(owner, handle, canBeAdded);

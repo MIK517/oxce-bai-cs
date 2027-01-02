@@ -130,6 +130,6 @@ public sealed class StrategicWorldSiteResearchBaseTests
         Assert.True(Assert.Single(after.World.Ufos).Escort);
         Assert.Contains("CORE", after.CompletedResearch);
         Assert.Empty(after.World.MissionSites);
-        Assert.Equivalent(after, Reload(content, campaign, 17, "generated-escort-site.sav").Capture(), strict: true);
+        Assert.Equivalent(AsLoaded(content, after), Reload(content, campaign, 17, "generated-escort-site.sav").Capture(), strict: true);
     }
 }

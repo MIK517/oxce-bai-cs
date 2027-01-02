@@ -40,8 +40,8 @@ public sealed class StrategicWorldOptionalBaseAutoPatrolTests
             Assert.Equal(launched, hunter.Hunting);
             Assert.Equal(launched ? 1 : 0, result.Events.OfType<UfoStartedHunting>().Count());
             Assert.True(craft.IsAutoPatrolling);
-            Assert.Equal(launched || deleted ? 6000 : 0, craft.Speed);
-            Assert.Equal(launched ? 59 : deleted ? 60 : 7, craft.Takeoff);
+            // One that is not launched takes off as well, or is home at once, as it still stands at its base (Craft::think).
+            Assert.Equal(launched ? (6000, 59) : deleted ? (0, 0) : (6000, 6), (craft.Speed, craft.Takeoff));
             if (launched)
             {
                 Assert.Equal(WorldTargetKind.Waypoint, craft.Destination!.Kind);
@@ -49,7 +49,7 @@ public sealed class StrategicWorldOptionalBaseAutoPatrolTests
                 Assert.Equal("SHIP", hunter.Destination!.TypeId);
                 Assert.Equal(after.Bases[0].Crafts[0].Id, hunter.Destination.Id);
             }
-            else Assert.Equal(deleted ? WorldTargetKind.Base : WorldTargetKind.AlienBase, craft.Destination!.Kind);
+            else Assert.Equal(deleted ? null : WorldTargetKind.AlienBase, craft.Destination?.Kind);
             var control = CampaignState.Restore(initial, deleted ? deletedContent : survivedContent, new SplitMix64RandomSource(seed));
             AdvanceUnblocked(control, 1);
             Assert.Equivalent(control.Capture(), after, strict: true);
@@ -68,7 +68,7 @@ public sealed class StrategicWorldOptionalBaseAutoPatrolTests
             "Waypoint IDs are exhausted or collide with a saved waypoint.");
         initial = Snapshot(content, 17, "STR_REFUELLING").WithNextId("STR_UFO", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the day's tick"));
         initial = Snapshot(content, 17, "STR_REFUELLING");
         var craft = initial.Bases[0].Crafts[0].Logistics!;
         initial = initial with { World = initial.World with { Ufos = [initial.World.Ufos[0] with { Longitude = craft.Longitude, Latitude = craft.Latitude }] } };

@@ -63,8 +63,9 @@ public sealed class StrategicWorldOptionalBaseGroundedEscortTests
                 Assert.Equal(deleted ? 6000 : parked ? 0 : 500, leader.Speed);
                 Assert.Equal(launched ? "STR_OUT" : status == "STR_REPAIRS" ? status : "STR_READY", follower.Status);
                 Assert.Equal(launched ? 980 : 1000, follower.Fuel);
+                // Craft::think, which asks no status, takes off.
                 Assert.Equal(launched ? 2000 : 500, follower.Speed);
-                Assert.Equal(launched ? 59 : 7, follower.Takeoff);
+                Assert.Equal(launched ? 59 : 6, follower.Takeoff);
                 Assert.Equal(new WorldPosition(0.2, 0.1), new(follower.Longitude, follower.Latitude));
                 Assert.Equal(auto, follower.IsAutoPatrolling);
                 Assert.False(follower.LowFuel);

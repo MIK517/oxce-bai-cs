@@ -25,9 +25,6 @@ public sealed class StrategicWorldDailyResearchDiaryCapacityTests
             var initial = StrategicWorldDailyResearchQuantityTests.Snapshot(content, seed, false) with
             { ResearchDiarySequence = ulong.MaxValue - (lookup ? 3UL : 2UL) };
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
-            long work = 0;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out var forecast));
-            Assert.Equal(lookup ? 3 : 2, forecast.DiscoveryAlternatives.Max(branch => branch.DiaryEntries!.Value));
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             var choice = after.CompletedResearch.Contains("EQUIV_A") ? 0 : 1;
@@ -65,22 +62,24 @@ public sealed class StrategicWorldDailyResearchDiaryCapacityTests
         Assert.Equal(diary, after.ResearchDiary.Take(diary.Length));
         Assert.Equivalent(after, CampaignState.Restore(after, content, new SplitMix64RandomSource(17)).Capture(), strict: true);
         // The gameplay population ceiling is independent of the YAML document
-        // node ceiling. Keep the latter intact for this deliberately huge save.
-        var error = Assert.Throws<YamlFormatException>(() => YamlCompatibilityReader.Parse(OxceSaveAdapter.EmitNewCampaign(after), "daily-diary-population.sav"));
+        // node ceiling: this deliberately huge save is not written, as it could not be read.
+        var error = Assert.Throws<YamlFormatException>(() => OxceSaveAdapter.EmitNewCampaign(after));
         Assert.Contains("1000000-node limit", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AnyRewardExhaustingTheDiaryStillBlocksAtomically(bool lookup)
+    public void ARewardPastTheDiaryRefusesTheTickThatDrawsIt(bool lookup)
     {
         TestFixtures.LoadVerifiedManifest("strategic-research-diary-execution");
         var content = Content(lookup);
         var initial = StrategicWorldDailyResearchQuantityTests.Snapshot(content, 17, false) with
         { ResearchDiarySequence = ulong.MaxValue - (lookup ? 2UL : 1UL) };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Research diary exceeds its supported population or identity range.");
+        const string reason = "Research diary exceeds its supported population or identity range.";
+        // Only the reward with a lookup writes a third entry.
+        if (lookup) AssertTimeRefusedByItsDraws(content, initial, reason, static after => after.CompletedResearch.Contains("EQUIV_B"));
+        else AssertTimeRefused(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), reason);
     }
 
     [Fact]
@@ -99,7 +98,7 @@ public sealed class StrategicWorldDailyResearchDiaryCapacityTests
         Assert.Equal(ulong.MaxValue, after.ResearchDiarySequence);
         Assert.Equivalent(after, Reload(content, campaign, 17, "daily-site-diary-capacity.sav").Capture(), strict: true);
         AssertTimeBlocked(CampaignState.Restore(initial with { ResearchDiarySequence = ulong.MaxValue - 2 }, content, new SplitMix64RandomSource(17)),
-            "Mission research diary exceeds its supported population or identity range.");
+            "Research diary exceeds its supported population or identity range.");
     }
 
     internal static RuntimeContent Content(bool lookup) =>

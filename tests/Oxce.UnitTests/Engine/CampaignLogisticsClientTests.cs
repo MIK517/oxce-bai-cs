@@ -96,6 +96,28 @@ public sealed class CampaignLogisticsClientTests
     }
 
     [Fact]
+    public void ASaveOrLoadThatFailsIsToldAndTheScreensGoOn()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var campaign = TestFixtures.CreateLogisticsCampaign(content, "UI");
+        Exception failure = new IOException("Disk full.");
+        var client = new CampaignLogisticsClient(new(campaign, campaign), save: () => throw failure, load: () => throw failure);
+        Exception[] failures = [failure, new UnauthorizedAccessException("Denied."), new FormatException("Too large."), new InvalidDataException("No save.")];
+        foreach (var next in failures)
+        {
+            failure = next;
+            Key(0x4000003e);
+            Assert.Equal(failure.Message, client.Message);
+            Key(0x40000042);
+            Key('y');
+            Assert.Equal(failure.Message, client.Message);
+            Key(27);
+        }
+
+        void Key(uint code) => client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, code, InputKeyModifiers.None));
+    }
+
+    [Fact]
     public void AHostedLogisticsClientAdvancesTimeThroughTheHostClockPolicy()
     {
         var content = CampaignLogisticsTests.LoadFixture();

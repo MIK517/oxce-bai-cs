@@ -144,20 +144,29 @@ public sealed class StrategicEventScriptTests
         else { Assert.Empty(campaign.Capture().World.Events); Assert.Equal(17UL, campaign.Capture().RandomState); }
     }
 
+    [Fact]
+    public void WeightsPastTheRangePlayWhereAnEarlierScriptTakesOneOfTheirEvents()
+    {
+        // Month 4: the first script spawns A, so the second one's weights {A: 2147483647, B: 1} hold only B when they are added up.
+        var content = StrategicReadinessTestContent.Load("strategic-event-scripts.rul");
+        var initial = CreateSnapshot(content, "Event weights of a spawned event") with { MonthsPassed = 4, RandomState = 17 };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldEvents(0, 0)).Events);
+        Assert.Equal(["A", "B"], campaign.Capture().World.GeneratedEvents.Keys.Order(StringComparer.Ordinal));
+    }
+
     [Theory]
-    [InlineData(3, false)]
-    [InlineData(4, true)]
-    [InlineData(5, false)]
-    [InlineData(6, true)]
-    [InlineData(8, false)]
-    public void InvalidSelectionsStopBeforeAnyMutationOrRandomDraw(int month, bool throws)
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(8)]
+    public void AnInvalidSelectionRefusesTheCommandAndTakesBackWhatRanBeforeIt(int month)
     {
         var content = StrategicReadinessTestContent.Load("strategic-event-scripts.rul");
         var initial = CreateSnapshot(content, "Invalid event selection") with { MonthsPassed = month, RandomState = 17 };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
         var before = campaign.Capture();
-        if (throws) Assert.Throws<InvalidDataException>(() => campaign.Execute(new ScheduleMonthlyWorldEvents(0, 0)));
-        else Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleMonthlyWorldEvents(0, 0)).Events));
+        Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleMonthlyWorldEvents(0, 0)).Events));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
@@ -183,8 +192,7 @@ public sealed class StrategicEventScriptTests
     [Theory]
     [InlineData(11)]
     [InlineData(12)]
-    [InlineData(13)]
-    public void EarlierScriptsExposeSequentialTailBeforeAnyMutationOrRandomDraw(int month)
+    public void EarlierScriptsExposeTheSequentialTailAndTheRefusalTakesThemBack(int month)
     {
         TestFixtures.LoadVerifiedManifest("strategic-event-scripts");
         var content = StrategicReadinessTestContent.Load("strategic-event-scripts.rul");

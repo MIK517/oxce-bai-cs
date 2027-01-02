@@ -44,29 +44,6 @@ public sealed class StrategicWorldOptionalGenerationResearchTests
     }
 
     [Fact]
-    public void OptionalSequenceForecastPreservesCorrelationAndCampaignState()
-    {
-        var content = Content();
-        var campaign = CampaignState.Restore(Snapshot(content), content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        var forecast = campaign.MissionResearch.CreateForecast();
-        Assert.Null(forecast.AdvanceOptionalSequence(() =>
-        {
-            if (forecast.Advance("CORE") is { } reason) return reason;
-            Assert.Contains("CORE", forecast.GuaranteedResearch);
-            if (forecast.Advance("BONUS") is { } bonusReason) return bonusReason;
-            Assert.Contains("CORE", forecast.GuaranteedResearch);
-            Assert.Contains("BONUS", forecast.GuaranteedResearch);
-            return null;
-        }));
-        Assert.DoesNotContain("CORE", forecast.GuaranteedResearch);
-        Assert.DoesNotContain("BONUS", forecast.GuaranteedResearch);
-        Assert.Contains("CORE", forecast.PossibleResearch);
-        Assert.Contains("BONUS", forecast.PossibleResearch);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-    }
-
-    [Fact]
     public void OptionalGenerationAndRandomDurationComposeWithoutInventingGrants()
     {
         var content = StrategicWorldSiteResearchDirectBirthTests.Content(duration: 0, maximumDuration: 1, generated: true,

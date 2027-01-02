@@ -65,18 +65,14 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         }
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(257)]
-    public void GeneratedSiteObjectiveRefusesEmptyOrExcessiveAreaChoicesAtomically(int areas)
+    [Fact]
+    public void GeneratedSiteObjectiveRefusesEmptyAreaChoicesAtomically()
     {
         foreach (var hunting in new[] { false, true })
         {
-            var content = GeneratedSiteObjectiveContent(hunting: hunting, areaCount: areas);
+            var content = GeneratedSiteObjectiveContent(hunting: hunting, areaCount: 0);
             var initial = GeneratedSiteObjectiveSnapshot(content, hunting: hunting, seed: 41);
-            AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)), areas == 0
-                ? "Mission zone 1 has no areas."
-                : "Immediate generated site areas exceed the supported limit.");
+            AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(41)), "Mission zone 1 has no areas.");
         }
     }
 
@@ -130,7 +126,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             Reload(content, campaign, 41, "site-last-contact-chain.sav");
             AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO", int.MaxValue - count + 1),
                 content, new SplitMix64RandomSource(41)),
-                "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+                OutOfRange("the day's tick"));
         }
     }
 
@@ -230,29 +226,6 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         { Regions = [initial.Regions[0] with { ActivityAlien = [int.MaxValue - 11] }, .. initial.Regions.Skip(1)] };
         AssertTimeBlocked(CampaignState.Restore(limited, content, new SplitMix64RandomSource(41)),
             "UFO alien activity exceeds the supported range.");
-    }
-
-    [Fact]
-    public void GeneratedActivityProjectionWorkIncludesCandidateCopiesAndMerges()
-    {
-        TestFixtures.LoadVerifiedManifest("strategic-world-lifecycle");
-        foreach (var count in new[] { 500, 600 })
-        {
-            var content = GeneratedSiteObjectiveContent(hunting: false, areaCount: 256, extraRegions: count);
-            var initial = GeneratedSiteObjectiveSnapshot(content, hunting: false, seed: 41);
-            initial = initial with
-            { Regions = [.. initial.Regions, .. Enumerable.Range(0, count).Select(index => new RegionSnapshot($"GENERATED_ACTIVITY_REGION_{index}", [0], [0]))] };
-            Assert.Equal(count + 2, initial.Regions.Count);
-            var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(41));
-            if (count == 600)
-                AssertTimeBlocked(campaign, "Alien mission activity forecasts exceed the supported work limit.");
-            else
-            {
-                AdvanceUnblocked(campaign, 1);
-                Assert.Single(campaign.Capture().World.Ufos);
-                Reload(content, campaign, 41, "generated-activity-bounded-regions.sav");
-            }
-        }
     }
 
     private static RuntimeContent GeneratedSiteObjectiveContent(bool hunting, bool landing = false,

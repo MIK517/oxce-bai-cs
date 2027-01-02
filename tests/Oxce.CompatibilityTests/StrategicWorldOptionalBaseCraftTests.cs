@@ -35,10 +35,9 @@ public sealed class StrategicWorldOptionalBaseCraftTests
             var craft = Assert.Single(after.Bases[0].Crafts).Logistics!;
             Assert.NotEqual("STR_OUT", craft.Status);
             Assert.False(craft.IsAutoPatrolling);
-            Assert.Equal(deleted ? WorldTargetKind.Base : WorldTargetKind.AlienBase, craft.Destination!.Kind);
-            Assert.Equal(deleted ? after.Bases[0].Id : 6, craft.Destination.Id);
-            Assert.Equal(deleted ? 6000 : 0, craft.Speed);
-            Assert.Equal(deleted ? 60 : 7, craft.Takeoff);
+            // Craft::think, which asks no status: it takes off, or is home at once, as it still stands at its base.
+            Assert.Equal(deleted ? null : WorldTargetKind.AlienBase, craft.Destination?.Kind);
+            Assert.Equal(deleted ? (0, 0) : (6000, 6), (craft.Speed, craft.Takeoff));
             Assert.Equal(initial.Bases[0].Crafts[0].Logistics!.Longitude, craft.Longitude);
             Assert.Equal(initial.Bases[0].Crafts[0].Logistics!.Latitude, craft.Latitude);
             var control = CampaignState.Restore(initial, deleted ? deletedContent : survivedContent, new SplitMix64RandomSource(seed));
@@ -51,15 +50,14 @@ public sealed class StrategicWorldOptionalBaseCraftTests
     }
 
     [Fact]
-    public void PossibleGroundedReturnStillValidatesConsumedEffectiveSpeed()
+    public void AGroundedFollowerIsAskedForItsEffectiveSpeedAsItFlies()
     {
         var content = Content();
         var initial = Snapshot(content, 17, "STR_READY").WithCraft("SHIP", craft => craft with
         {
             Logistics = craft.Logistics! with { Weapons = [new("SPEED_EXCESS", 0), null] },
         });
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Craft speed exceeds the supported range.");
+        AssertTimeRefused(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), "Craft speed exceeds the supported range.");
     }
 
     internal static RuntimeContent Content(string code = "BONUS", bool itemFuel = false, int escortRange = 20, int speedMaximum = 6000, int escortSpeedMaximum = 2000) =>
@@ -107,7 +105,7 @@ public sealed class StrategicWorldOptionalBaseCraftTests
                 IsAutoPatrolling = false,
                 LowFuel = false,
                 MissionComplete = false,
-                Speed = 0,
+                Speed = 6000,
                 Takeoff = 7,
                 Longitude = initial.Bases[0].Longitude,
                 Latitude = initial.Bases[0].Latitude,

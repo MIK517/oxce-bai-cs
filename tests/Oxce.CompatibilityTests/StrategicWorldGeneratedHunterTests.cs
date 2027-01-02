@@ -48,7 +48,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         var exhausted = GeneratedWaveSnapshot(content, 19);
         exhausted = exhausted with { Bases = [exhausted.Bases[0] with { Crafts = [], Soldiers = [] }] };
         AssertTimeBlocked(CampaignState.Restore(exhausted.WithNextId("STR_UFO_UNIQUE", int.MaxValue), content,
-            new SplitMix64RandomSource(19)), "UFO unique IDs are exhausted or collide with a saved UFO.");
+            new SplitMix64RandomSource(19)), OutOfRange("the day's tick"));
     }
 
     [Theory]
@@ -82,7 +82,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         AdvanceUnblocked(campaign, 12);
         Reload(content, campaign, 81, "generated-pursuit-following.sav");
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO", int.MaxValue), content,
-            new SplitMix64RandomSource(81)), "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+            new SplitMix64RandomSource(81)), OutOfRange("the day's tick"));
         var owner = initial.Bases[0];
         initial = initial with
         {
@@ -142,7 +142,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             AdvanceUnblocked(campaign, 12);
             Reload(content, campaign, 81, "hunting-generated-target-following.sav");
             AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO", int.MaxValue), content,
-                new SplitMix64RandomSource(81)), "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+                new SplitMix64RandomSource(81)), OutOfRange(minute == 29 ? "the half hour's tick" : "the ten minutes' tick"));
         }
     }
 
@@ -153,7 +153,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         var content = GeneratedHunterContent(2, hunting: true, combined: true);
         var initial = GeneratedHunterSnapshot(content, hunting: true) with { Time = new(1, 1, 1, 1999, 23, 59, 55) };
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO", int.MaxValue - 1), content,
-            new SplitMix64RandomSource(81)), "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+            new SplitMix64RandomSource(81)), OutOfRange("the day's tick"));
         var campaign = CampaignState.Restore(initial.WithNextId("STR_UFO", int.MaxValue - 2), content, new SplitMix64RandomSource(81));
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
@@ -175,19 +175,20 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = GeneratedHunterContent(0, hunting, radarBonus: int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(GeneratedHunterSnapshot(content, hunting), content, new SplitMix64RandomSource(81)),
-            hunting ? "Alien base hunting mission fields exceed the supported range." :
-                "Immediate generated mission fields exceed the supported range.");
+            OutOfRange(hunting ? "the ten minutes' tick" : "the day's tick"));
     }
 
     [Fact]
-    public void GeneratedIdleHunterValidatesConsumedMaximumSpeedBeforeBirth()
+    public void AGeneratedIdleHunterWithANegativeMaximumIsBorn()
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = GeneratedHunterContent(0, speedMaximum: -1, spawnPercentage: 0);
         var initial = GeneratedHunterSnapshot(content);
         initial = initial with { Bases = [initial.Bases[0] with { Crafts = [], Soldiers = [] }] };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "UFO hunting stats exceed the supported range.");
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        AdvanceUnblocked(campaign, 1);
+        Assert.NotEmpty(campaign.Capture().World.Ufos);
+        Assert.All(campaign.Capture().World.Ufos, static ufo => Assert.Equal((false, 0), (ufo.Hunting, ufo.Speed)));
     }
 
     private static RuntimeContent GeneratedHunterContent(int mode, bool hunting = false, bool combined = false,

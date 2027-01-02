@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Oxce.Gameplay.Campaigns.World;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns;
@@ -17,9 +18,12 @@ public sealed partial class CampaignState
         var owner = FindBase(command.BaseId);
         if (FacilityActionRestriction(owner) is { } restriction) return Blocked(restriction);
         var index = owner.Soldiers.FindIndex(s => s.Id == command.SoldierId);
-        // SoldierTransformationListState offers the memorial's soldiers to a rule that allows dead ones; the memorial is not ported.
-        if (index < 0 && _deadSoldiers.Any(d => d.Soldier.Id == command.SoldierId)) return Blocked("A memorial soldier cannot be transformed yet.");
-        if (index < 0 || owner.Soldiers[index].Personal is not { } personal) return Blocked("Soldier was not found or is unresolved.");
+        // SoldierTransformationListState offers the soldiers of the memorial at every base.
+        var memorial = index < 0 ? _deadSoldiers.FindIndex(d => d.Soldier.Id == command.SoldierId) : -1;
+        var (held, soldierType, preservationKey) = index >= 0 ? (owner.Soldiers[index].Personal, _content.RuntimeRules.Soldiers.GetExternalId(owner.Soldiers[index].Rule), owner.Soldiers[index].PreservationKey)
+            : memorial >= 0 ? (_deadSoldiers[memorial].Soldier.Personal, _deadSoldiers[memorial].Soldier.RuleId, _deadSoldiers[memorial].Soldier.PreservationKey)
+            : (null, "", "");
+        if (held is not { } personal) return Blocked("Soldier was not found or is unresolved.");
         var sourcePersonal = personal!;
         var transformation = _content.RuntimeRules.SoldierTransformations[
             _content.RuntimeRules.SoldierTransformations.GetRequired(command.TransformationRuleId)].Value;
@@ -35,13 +39,16 @@ public sealed partial class CampaignState
         if (personal.Rank < transformation.Integers["minRank"]) return Blocked("Soldier rank is too low.");
         var wounded = SoldierReadiness.IsWounded(personal, _content.RuntimeRules.Campaign.ManaWoundThreshold,
             _content.RuntimeRules.Campaign.HealthWoundThreshold);
-        // Soldier::isEligibleForTransformation: a soldier with a death record is a dead one.
-        var dead = personal.Death is not null;
+        // Soldier::isEligibleForTransformation: a soldier with a death record is a dead one, and every one of the memorial has it.
+        var dead = memorial >= 0 || personal.Death is not null;
         if (dead ? !transformation.Booleans["allowsDeadSoldiers"] : wounded ? !transformation.Booleans["allowsWoundedSoldiers"] : !transformation.Booleans["allowsLiveSoldiers"])
             return Blocked("Soldier health is incompatible with this transformation.");
         if (dead && !personal.CorpseRecovered && transformation.Booleans["needsCorpseRecovered"])
             return Blocked("Soldier corpse was not recovered.");
-        var soldierType = _content.RuntimeRules.Soldiers.GetExternalId(owner.Soldiers[index].Rule);
+        // SoldierTransformationListState passes over the crew of a craft that is out.
+        if (memorial < 0 && personal.CraftType.Length != 0 && owner.Crafts.Any(craft => craft.Id == personal.CraftId && IsAirborne(craft) &&
+                string.Equals(_content.RuntimeRules.Crafts.GetExternalId(craft.Rule), personal.CraftType, StringComparison.Ordinal)))
+            return Blocked("The soldier's craft is out.");
         if (!transformation.AllowedSoldierTypes.Contains(soldierType, StringComparer.Ordinal)) return Blocked("Soldier type is not allowed.");
         if (transformation.RequiredPreviousTransformations.Any(r => !personal.PreviousTransformations.ContainsKey(r)) ||
             transformation.ForbiddenPreviousTransformations.Any(personal.PreviousTransformations.ContainsKey))
@@ -54,65 +61,80 @@ public sealed partial class CampaignState
         if (AvailableQuarters(owner) <= UsedQuarters(owner) &&
             (transformation.Booleans["createsClone"] || transformation.Booleans["allowsDeadSoldiers"] && dead))
             return Blocked("STR_NOT_ENOUGH_LIVING_SPACE");
+        // btnStartClick passes over an item that no rule defines.
         foreach (var item in transformation.RequiredItems)
-            if (item.Value < 0 || !_content.RuntimeRules.Items.TryGet(item.Key, out var handle) || owner.Items.GetValueOrDefault(handle) < item.Value)
+            if (_content.RuntimeRules.Items.TryGet(item.Key, out var handle) && owner.Items.GetValueOrDefault(handle) < item.Value)
                 return Blocked("STR_NOT_ENOUGH_ITEMS");
 
-        var producedItem = transformation.Strings["producedItem"];
+        var producedItem = Named("producedItem");
         var createsClone = transformation.Booleans["createsClone"];
-        var producedType = transformation.Strings["producedSoldierType"];
-        var transferHours = transformation.Integers["transferTime"];
-        if (transferHours < 0) return Blocked("Transformation transfer time cannot be negative.");
-        if (producedItem.Length != 0) _content.RuntimeRules.Items.GetRequired(producedItem);
-        if (createsClone && producedItem.Length != 0) return Blocked("A transformation cannot both clone a soldier and produce an item.");
+        var producedType = Named("producedSoldierType");
+        var producedArmor = Named("producedSoldierArmor");
+        var awardedBonus = Named("soldierBonusType");
+        var transferHours = Math.Max(0, transformation.Integers["transferTime"]);
+        if (producedItem.Length != 0
+                ? !_content.RuntimeRules.Items.TryGet(producedItem, out _)
+                : producedType.Length != 0 && !_content.RuntimeRules.Soldiers.TryGet(producedType, out _) ||
+                    producedArmor.Length != 0 && !transformation.Booleans["keepSoldierArmor"] && !_content.RuntimeRules.Armors.TryGet(producedArmor, out _))
+            return Blocked("What the transformation makes does not exist.");
 
         var createsTransfer = producedItem.Length != 0 || createsClone || transferHours > 0 || dead;
         var nextTransferId = createsTransfer ? NextTransferId() : 0;
         if (createsTransfer && nextTransferId == int.MaxValue) return Blocked("Transformation identity range is exhausted.");
         long funds = 0; long income = 0; long spending = 0;
         Dictionary<RuleHandle<ItemRuleFamily>, int> stock = null!;
-        string? selectedEvent = null;
+        string? scheduledEvent = null;
+        // The event is the first thing drawn, so that the draw after the checks gives the same one.
+        if (_random.WithStreamRestored(DrawEvent) is { } drawn && _handlers.Operation<ICampaignEventScheduling>().ScheduleReason(drawn) is { } eventReason)
+            return Blocked(eventReason);
 
         if (producedItem.Length != 0)
         {
-            PrepareTransformationResources();
+            if (PlanRefusal(TransformationPlace, PlanResources) is { } itemRefusal) return Blocked(itemRefusal);
             PublishTransformationResources();
-            // retire(): a soldier with a death record is looked for in the memorial only, so a template-dead one stays on the base.
-            if (!dead) owner.Soldiers.RemoveAt(index);
+            // retire(), whether or not the rule also creates a clone: a soldier with a death record is looked for in the memorial only, so a template-dead one stays on the base.
+            if (memorial >= 0) _deadSoldiers.RemoveAt(memorial);
+            else if (!dead) owner.Soldiers.RemoveAt(index);
             var hours = transferHours > 0 ? transferHours : 1;
             owner.Transfers.Add(new(nextTransferId, hours, CampaignTransferKind.Item, producedItem, 1)
             { PreservationKey = $"{Identity.Id}:transfer:{nextTransferId}" });
-            _nextIds["oxcePortTransfer"] = nextTransferId + 1;
+            TakeNumber(TransferCounter, nextTransferId);
             return TransformationEvents(command.SoldierId, hours);
         }
 
-        if (producedType.Length != 0) _content.RuntimeRules.Soldiers.GetRequired(producedType);
         var destinationRuleId = producedType.Length == 0 ? soldierType : producedType;
         var destinationHandle = _content.RuntimeRules.Soldiers.GetRequired(destinationRuleId);
         var destinationRule = _content.RuntimeRules.Soldiers[destinationHandle].Value;
-        var destinationArmor = transformation.Booleans["keepSoldierArmor"] ? sourcePersonal.Armor : transformation.Strings["producedSoldierArmor"];
+        // keepSoldierArmor leaves the armor alone: a clone keeps the one it was made with, the default of its type.
+        var destinationArmor = !transformation.Booleans["keepSoldierArmor"] ? producedArmor : createsClone ? "" : sourcePersonal.Armor;
         if (destinationArmor.Length == 0) destinationArmor = _content.RuntimeRules.Armors.GetExternalId(destinationRule.Armor);
-        _content.RuntimeRules.Armors.GetRequired(destinationArmor);
         var resets = transformation.Booleans["reset"];
         if ((createsClone || !resets) &&
             sourcePersonal.PreviousTransformations.GetValueOrDefault(command.TransformationRuleId) == int.MaxValue)
             return Blocked("Transformation history exceeds the supported range.");
-        var awardedBonus = transformation.Strings["soldierBonusType"];
         if (!createsClone && !resets && awardedBonus.Length != 0 &&
             sourcePersonal.TransformationBonuses.GetValueOrDefault(awardedBonus) == int.MaxValue)
             return Blocked("Transformation bonuses exceed the supported range.");
         RuleHandle<ItemRuleFamily>? returnedArmor = null;
-        if (!transformation.Booleans["keepSoldierArmor"] && !createsClone && sourcePersonal.Armor != destinationArmor)
-        {
+        if (!createsClone && sourcePersonal.Armor != destinationArmor)
             returnedArmor = _content.RuntimeRules.Armors.GetRequiredValue(sourcePersonal.Armor).StoreItem;
-            if (returnedArmor is { } item && owner.Items.GetValueOrDefault(item) == int.MaxValue)
-                return Blocked("Returned armor exceeds the supported stock range.");
-        }
+        // setCraftAndMoveEquipment(0, base, false), on the source of a clone too: what he wears in the craft goes to the stores.
+        var leftCraft = memorial < 0 && Options.AlternateCraftEquipmentManagement ? CraftIndex(owner, personal.CraftId, personal.CraftType) : -1;
+        Dictionary<string, int>? leftItems = null;
         var nextSoldierId = createsClone ? NextSoldierId() : command.SoldierId;
         if (createsClone && nextSoldierId == int.MaxValue) return Blocked("Transformation identity range is exhausted.");
-        PrepareTransformationResources();
+        var generates = createsClone || transformation.StatSets["rerollStats"].Any(pair => pair.Value != 0);
+        if (generates && SoldierGeneration.GenerationRestriction(destinationRule) is { } generationReason) return Blocked(generationReason);
+        if (PlanRefusal(TransformationPlace, () =>
+        {
+            PlanResources();
+            if (leftCraft >= 0) leftItems = MoveLayout(owner.Crafts[leftCraft].Logistics.Items, stock, personal, toStores: true);
+            if (returnedArmor is { } oldArmor) ChangeStock(stock, oldArmor, 1);
+        }) is { } refusal) return Blocked(refusal);
+        PublishTransformationResources();
+        if (leftItems is not null) SetCraftItems(owner, leftCraft, leftItems);
 
-        var generated = createsClone || transformation.StatSets["rerollStats"].Any(pair => pair.Value != 0)
+        var generated = generates
             ? SoldierGeneration.Generate(destinationRule, _content.RuntimeRules.Armors.GetExternalId(destinationRule.Armor), sourcePersonal.Nationality,
                 _bases.SelectMany(b => b.Soldiers).Select(s => s.Personal?.Name).OfType<string>().ToHashSet(StringComparer.Ordinal), _random, Options.AutoCombatDefaultSoldier)
             : null;
@@ -121,7 +143,18 @@ public sealed partial class CampaignState
             string.Equals(soldierType, destinationRuleId, StringComparison.Ordinal), generated?.CurrentStats ?? result.CurrentStats);
         if (!createsClone && !string.Equals(soldierType, destinationRuleId, StringComparison.Ordinal))
             result = SoldierGeneration.NormalizeNationality(result, destinationRule, _random);
-        if (createsClone) result = result with { InitialStats = result.CurrentStats };
+        if (createsClone)
+            // performTransformation: the name is that of the edit field, which begins with the source's, and only a soldier of the same type keeps a
+            // nationality that the clone's names do not have.
+            result = result with
+            {
+                InitialStats = result.CurrentStats,
+                Name = sourcePersonal.Name,
+                Gender = sourcePersonal.Gender,
+                Look = sourcePersonal.Look,
+                LookVariant = sourcePersonal.LookVariant,
+                Nationality = string.Equals(soldierType, destinationRuleId, StringComparison.Ordinal) ? sourcePersonal.Nationality : result.Nationality,
+            };
         var history = transformation.Booleans["reset"] ? new Dictionary<string, int>(StringComparer.Ordinal) :
             new Dictionary<string, int>(result.PreviousTransformations, StringComparer.Ordinal);
         var bonuses = transformation.Booleans["reset"] ? new Dictionary<string, int>(StringComparer.Ordinal) :
@@ -132,25 +165,21 @@ public sealed partial class CampaignState
             history.Remove(removed);
             if (count > 0 && _content.RuntimeRules.SoldierTransformations.TryGet(removed, out var removedHandle))
             {
-                var removedBonus = _content.RuntimeRules.SoldierTransformations[removedHandle].Value.Strings["soldierBonusType"];
+                var removedBonus = NamedIn(_content.RuntimeRules.SoldierTransformations[removedHandle].Value, "soldierBonusType");
                 if (removedBonus.Length != 0 && bonuses.TryGetValue(removedBonus, out var existing))
                 { if (existing > count) bonuses[removedBonus] = existing - count; else bonuses.Remove(removedBonus); }
             }
         }
         if (!createsClone) history[command.TransformationRuleId] = checked(history.GetValueOrDefault(command.TransformationRuleId) + 1);
-        var bonus = transformation.Strings["soldierBonusType"];
-        if (bonus.Length != 0) bonuses[bonus] = checked(bonuses.GetValueOrDefault(bonus) + 1);
-        var armor = destinationArmor;
-        if (!transformation.Booleans["keepSoldierArmor"])
-        {
-            if (returnedArmor is { } oldArmor) ChangeStock(stock, oldArmor, 1);
-        }
+        if (awardedBonus.Length != 0) bonuses[awardedBonus] = checked(bonuses.GetValueOrDefault(awardedBonus) + 1);
+        // Soldier::transform demotes a soldier for the new type alone; a clone begins as a rookie.
+        var rank = string.Equals(soldierType, destinationRuleId, StringComparison.Ordinal) ? result.Rank : !destinationRule.AllowPromotion ? 0 :
+            destinationRule.RankCount == 0 ? result.Rank : Math.Min(result.Rank, destinationRule.RankCount - 1);
         result = result with
         {
             Name = command.Name ?? result.Name,
-            Armor = armor,
-            Rank = transformation.Booleans["resetRank"] || !destinationRule.AllowPromotion ? 0 :
-                destinationRule.RankCount == 0 ? result.Rank : Math.Min(result.Rank, destinationRule.RankCount - 1),
+            Armor = destinationArmor,
+            Rank = transformation.Booleans["resetRank"] ? 0 : rank,
             Recovery = transformation.Integers["recoveryTime"] > 0 ? transformation.Integers["recoveryTime"] : result.Recovery,
             CraftType = "",
             CraftId = 0,
@@ -170,23 +199,22 @@ public sealed partial class CampaignState
                 result = result with { Training = false, ReturnToTrainingWhenHealed = true };
         }
         var transformed = new SoldierState(destinationHandle, nextSoldierId)
-        { Personal = result, PreservationKey = createsClone ? $"{Identity.Id}:soldier:{nextSoldierId}" : owner.Soldiers[index].PreservationKey };
-        PublishTransformationResources();
+        { Personal = result, PreservationKey = createsClone ? $"{Identity.Id}:soldier:{nextSoldierId}" : preservationKey };
         if (createsClone)
         {
             var sourceHistory = new Dictionary<string, int>(sourcePersonal.PreviousTransformations, StringComparer.Ordinal)
             { [command.TransformationRuleId] = sourcePersonal.PreviousTransformations.GetValueOrDefault(command.TransformationRuleId) + 1 };
-            owner.Soldiers[index] = owner.Soldiers[index] with
+            var remembered = sourcePersonal with
             {
-                Personal = sourcePersonal with
-                {
-                    CraftType = "",
-                    CraftId = 0,
-                    PreviousTransformations = new ReadOnlyDictionary<string, int>(sourceHistory)
-                }
+                CraftType = "",
+                CraftId = 0,
+                PreviousTransformations = new ReadOnlyDictionary<string, int>(sourceHistory)
             };
+            if (memorial >= 0) _deadSoldiers[memorial] = _deadSoldiers[memorial] with { Soldier = _deadSoldiers[memorial].Soldier with { Personal = remembered } };
+            else owner.Soldiers[index] = owner.Soldiers[index] with { Personal = remembered };
         }
-        if (!createsClone) owner.Soldiers.RemoveAt(index);
+        else if (memorial >= 0) _deadSoldiers.RemoveAt(memorial);
+        else owner.Soldiers.RemoveAt(index);
         if (transferHours > 0 || createsClone || dead)
         {
             var hours = transferHours > 0 ? transferHours : 24;
@@ -198,7 +226,7 @@ public sealed partial class CampaignState
             };
             owner.Transfers.Add(new(nextTransferId, hours, CampaignTransferKind.Soldier, destinationRuleId, 1, snapshot)
             { PreservationKey = $"{Identity.Id}:transfer:{nextTransferId}" });
-            _nextIds["oxcePortTransfer"] = nextTransferId + 1;
+            TakeNumber(TransferCounter, nextTransferId);
             if (createsClone) _nextIds["STR_SOLDIER"] = nextSoldierId + 1;
             transferHours = hours;
         }
@@ -209,46 +237,54 @@ public sealed partial class CampaignState
         {
             var events = new List<ICampaignEvent>
             { new CampaignSoldierTransformed(owner.Id, soldierId, command.TransformationRuleId, hours) };
-            if (selectedEvent is not null) events.Add(new CampaignTransformationEventSelected(selectedEvent));
+            if (scheduledEvent is not null) events.Add(new CampaignTransformationEventSelected(scheduledEvent));
             return new(events.AsReadOnly());
         }
 
-        void PrepareTransformationResources()
+        // Mod::isEmptyRuleName.
+        static string NamedIn(RuntimeSoldierTransformationRule rule, string key) => rule.Strings[key] is var name && name == "STR_NULL" ? "" : name;
+        string Named(string key) => NamedIn(transformation, key);
+
+        // RuleSoldierTransformation::chooseEvent.
+        string? DrawEvent()
+        {
+            if (eventWeight == 0) return null;
+            var choice = _random.NextInclusive(1, (int)eventWeight);
+            foreach (var pair in transformation.Events)
+                if ((choice -= (int)pair.Value) <= 0) return pair.Key;
+            throw new InvalidOperationException("Random source returned an invalid weighted choice.");
+        }
+
+        void PlanResources()
         {
             funds = _funds[^1]; income = _incomes[^1]; spending = _expenditures[^1];
             Account(-(long)transformation.Integers["cost"], ref funds, ref income, ref spending);
             stock = new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items);
-            if (eventWeight != 0)
-            {
-                var choice = _random.NextInclusive(1, (int)eventWeight);
-                foreach (var pair in transformation.Events)
-                {
-                    choice -= (int)pair.Value;
-                    if (choice > 0) continue;
-                    selectedEvent = pair.Key;
-                    break;
-                }
-            }
+            // ItemContainer::removeItem changes only what the stores have, so that a negative number adds to it.
             foreach (var item in transformation.RequiredItems)
-                ChangeStock(stock, _content.RuntimeRules.Items.GetRequired(item.Key), -item.Value);
+                if (_content.RuntimeRules.Items.TryGet(item.Key, out var required) && stock.ContainsKey(required))
+                    ChangeStock(stock, required, checked(-item.Value));
         }
 
         void PublishTransformationResources()
         {
-            owner.Items.Clear();
-            foreach (var pair in stock) owner.Items.Add(pair.Key, pair.Value);
+            ReplaceStock(owner, stock);
             _funds[^1] = funds;
             _incomes[^1] = income;
             _expenditures[^1] = spending;
+            // spawnEvent: an event that no rule defines is none.
+            if (DrawEvent() is { } selected && _handlers.Operation<ICampaignEventScheduling>().Schedule(selected)) scheduledEvent = selected;
         }
     }
+
+    private const string TransformationPlace = "the transformation of a soldier";
 
     private bool StatsEligible(SoldierPersonalState soldier, RuntimeSoldierTransformationRule rule)
     {
         var minimum = rule.StatSets["requiredMinStats"];
         var maximum = rule.StatSets["requiredMaxStats"];
-        var minimumStats = rule.Booleans["includeBonusesForMinStats"] ? StatsWithBonuses(soldier) : soldier.CurrentStats;
-        var maximumStats = rule.Booleans["includeBonusesForMaxStats"] ? StatsWithBonuses(soldier) : soldier.CurrentStats;
+        var minimumStats = rule.Booleans["includeBonusesForMinStats"] ? StatsWithSoldierBonusesOnly(soldier, _content.RuntimeRules) : soldier.CurrentStats;
+        var maximumStats = rule.Booleans["includeBonusesForMaxStats"] ? StatsWithSoldierBonusesOnly(soldier, _content.RuntimeRules) : soldier.CurrentStats;
         foreach (var key in TransformationStats)
         {
             var minimumValue = minimumStats.GetValueOrDefault(key);
@@ -258,7 +294,24 @@ public sealed partial class CampaignState
         return true;
     }
 
-    private Dictionary<string, short> StatsWithBonuses(SoldierPersonalState soldier) => StatsWithBonuses(soldier, _content.RuntimeRules);
+    /// <summary>
+    /// Soldier::getStatsWithSoldierBonusesOnly: no statistic below 0, nor health below 1, no psi skill that only a bonus would unlock, and a
+    /// pilot's armor counted as a bonus. The reference reads what the last screen computed, the port what is so now.
+    /// </summary>
+    internal static Dictionary<string, short> StatsWithSoldierBonusesOnly(SoldierPersonalState soldier, RuntimeRuleCatalog rules)
+    {
+        var stats = StatsWithBonuses(soldier, rules);
+        var armor = rules.Armors.GetRequiredValue(soldier.Armor);
+        foreach (var key in TransformationStats)
+        {
+            var value = stats.GetValueOrDefault(key);
+            if (armor.IsPilotArmor) value = unchecked((short)(value + armor.Stats.GetValueOrDefault(key)));
+            stats[key] = Math.Max(value, key == "health" ? (short)1 : (short)0);
+        }
+        var psiSkill = soldier.CurrentStats.GetValueOrDefault("psiSkill");
+        if (!armor.IsPilotArmor && psiSkill <= 0 && stats["psiSkill"] > 0) stats["psiSkill"] = psiSkill;
+        return stats;
+    }
 
     /// <summary>Soldier::prepareStatsWithBonuses before the armor: current statistics plus every soldier bonus (Soldier::getBonuses).</summary>
     internal static Dictionary<string, short> StatsWithBonuses(SoldierPersonalState soldier, RuntimeRuleCatalog rules)
@@ -294,23 +347,26 @@ public sealed partial class CampaignState
         foreach (var key in TransformationStats)
         {
             var current = source.CurrentStats.GetValueOrDefault(key);
-            var gained = current - source.InitialStats.GetValueOrDefault(key);
+            // UnitStats holds each step in 16 bits that wrap, before the limits as well.
+            var gained = unchecked((short)(current - source.InitialStats.GetValueOrDefault(key)));
             var change = (int)transformation.StatSets["flatOverallStatChange"].GetValueOrDefault(key);
             change += RandomBetween(transformation.StatSets["flatMin"].GetValueOrDefault(key), transformation.StatSets["flatMax"].GetValueOrDefault(key));
             change += current * transformation.StatSets["percentOverallStatChange"].GetValueOrDefault(key) / 100;
             change += current * RandomBetween(transformation.StatSets["percentMin"].GetValueOrDefault(key), transformation.StatSets["percentMax"].GetValueOrDefault(key)) / 100;
             change += gained * transformation.StatSets["percentGainedStatChange"].GetValueOrDefault(key) / 100;
             change += gained * RandomBetween(transformation.StatSets["percentGainedMin"].GetValueOrDefault(key), transformation.StatSets["percentGainedMax"].GetValueOrDefault(key)) / 100;
-            if (key == "bravery") change = ((change + (change < 0 ? -5 : 5)) / 10) * 10;
-            if (transformation.Booleans["lowerBoundAtMinStats"]) change = Math.Max(change, destinationRule.MinimumStats.GetValueOrDefault(key) - current);
+            change = unchecked((short)change);
+            if (key == "bravery") change = unchecked((short)((change + (change < 0 ? -5 : 5)) / 10 * 10));
+            if (transformation.Booleans["lowerBoundAtMinStats"]) change = Math.Max(change, unchecked((short)(destinationRule.MinimumStats.GetValueOrDefault(key) - current)));
             if (transformation.Booleans["upperBoundAtMaxStats"] || transformation.Booleans["upperBoundAtStatCaps"])
             {
                 var upper = (transformation.Booleans["upperBoundAtMaxStats"] ? destinationRule.MaximumStats : destinationRule.StatCaps).GetValueOrDefault(key);
                 var boundType = transformation.Integers["upperBoundType"];
                 var softLimit = boundType == 1 || boundType == 0 && isSameSoldierType;
+                var room = unchecked((short)(upper - current));
                 change = softLimit
-                    ? change <= 0 ? change : current <= upper ? Math.Min(change, upper - current) : 0
-                    : Math.Min(change, upper - current);
+                    ? change <= 0 ? change : current <= upper ? Math.Min(change, room) : 0
+                    : Math.Min(change, room);
             }
             stats[key] = transformation.StatSets["rerollStats"].GetValueOrDefault(key) != 0
                 ? rerolledStats.GetValueOrDefault(key) : unchecked((short)(current + change));

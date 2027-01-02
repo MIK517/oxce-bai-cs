@@ -49,14 +49,21 @@ public sealed class StrategicWorldPointOriginTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    public void EveryPossibleCountryAwardIsReservedBeforeSelectingAnOrigin(int country)
+    public void OnlyTheCountryOfTheDrawnOriginNeedsRoomForItsScore(int country)
     {
+        // Seed 17 draws the origin over the second country; the first one's full score is not touched.
         var content = Load();
         var snapshot = Snapshot(content);
         var countries = snapshot.Countries.ToArray();
         countries[country] = countries[country] with { ActivityAlien = [int.MaxValue - 2] };
         var campaign = CampaignState.Restore(snapshot with { Countries = countries }, content, new SplitMix64RandomSource(17));
-        AssertTimeBlocked(campaign, "UFO alien activity exceeds the supported range.");
+        if (country == 1)
+        {
+            AssertTimeBlocked(campaign, "UFO alien activity exceeds the supported range.");
+            return;
+        }
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal([int.MaxValue - 2, 3], campaign.Capture().Countries.Select(static state => state.ActivityAlien[0]));
     }
 
     private static RuntimeContent Load() => StrategicReadinessTestContent.Load(

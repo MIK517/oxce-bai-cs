@@ -234,6 +234,23 @@ public sealed class CampaignStartRuleCatalogTests
         Assert.Equal("forceFire=false", string.Join(';', settings.FixedUserOptions.Select(pair => $"{pair.Key}={pair.Value}")));
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public void TheGlobalDestroyedFacilityIsOneSquare(int size, bool valid)
+    {
+        // One is put on each square of what a missile destroys, so a larger one leaves the base's grid (Phase 8 branch 6 S19, finding R9-5).
+        using var fixture = new TemporaryModFixture(("fixture.rul", $$"""
+            destroyedFacility: RUBBLE
+            facilities:
+              - {type: RUBBLE, mapName: RUBBLE, size: {{size}}}
+            """));
+        var result = CampaignStartRuleCatalog.Load(TestFixtures.CreatePlan(fixture.Root)).ValidateInternalRelationships(new DiagnosticCollector());
+
+        Assert.Equal(valid, result.IsValid);
+        if (!valid) Assert.Equal(("destroyedFacility", "RUBBLE"), (Assert.Single(result.Issues).Property, result.Issues[0].RuleId));
+    }
+
     [Fact]
     public void ReportsInvalidInternalFacilityRelationships()
     {

@@ -44,10 +44,10 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
                     if (FollowsCraft(ufo.Destination, type, craft.Id) && ufo.OriginalWaypoint is not { IsNormalized: true }) return HuntStateReason;
             }
         }
-        // The UFO that waited on the mission site takes off again after a failed or aborted mission: the lift needs its destination and a speed the port can work out.
+        // The UFO that waited on the mission site takes off again after a failed or aborted mission: the lift needs its destination and a speed the port can work out, and its score a place in the month's activity.
         if (_sites.Find(static site => site.InBattlescape) is { UfoUniqueId: not 0 } waiting && UfoIndex(waiting.UfoUniqueId) is var waitingIndex and >= 0 &&
             _ufos[waitingIndex] is { Status: UfoStatus.Landed or UfoStatus.IgnoreMe } waitingUfo &&
-            (waitingUfo.Destination is null || !TryLiftUfo(waitingUfo, fromSite: true, out _, out _)))
+            (waitingUfo.Destination is null || !TryLiftUfo(waitingUfo, fromSite: true, out _, out var liftScore) || !UfoActivityFits(waitingUfo, liftScore)))
             return "The UFO waiting on the mission site cannot take off again.";
         if (_ufos.Find(static ufo => ufo.InBattlescape) is not { } battleUfo) return null;
         // ~Ufo lowers its mission's live count without a guard; the port's tick takes a count past zero as corrupt, and so does the debriefing (a landed UFO that takes off stays).
@@ -58,9 +58,9 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
             // The retaliation and the damage's interrupt roll run on overlays first, with the stream put back.
             return campaign.Random.WithStreamRestored(() =>
             {
-                var forecast = new InterceptionWorld(this, forecast: true, []);
+                var forecast = new InterceptionWorld(this, forecast: true, []) { DrawsMayDiffer = true };
                 var craftBase = campaign.BaseStates.FirstOrDefault(static owner => owner.Crafts.Any(static craft => craft.Logistics is { InBattlescape: true }));
-                LandedUfoLoss(forecast, CreateInterceptionUfo(battleUfo), craftBase?.Id ?? -1);
+                LandedUfoLoss(forecast, LostUfo(battleUfo), craftBase?.Id ?? -1);
                 return forecast.Reason;
             });
         }
@@ -157,7 +157,7 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
             _ufos[index] = ufo with { SecondsRemaining = 5 };
             return result;
         }
-        if (campaign.MonthsPassed > -1 && ufo.Status == UfoStatus.Landed) LandedUfoLoss(new InterceptionWorld(this, forecast: false, []), CreateInterceptionUfo(ufo), craftBaseId);
+        if (campaign.MonthsPassed > -1 && ufo.Status == UfoStatus.Landed) LandedUfoLoss(new InterceptionWorld(this, forecast: false, []), LostUfo(ufo), craftBaseId);
         DeleteUfo(_ufos.FindIndex(candidate => candidate.UniqueId == ufo.UniqueId));
         return result;
     }
@@ -221,7 +221,7 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
         var ufo = _ufos[index];
         if (destroy) _ufos[index] = ufo with { Status = UfoStatus.Destroyed };
         else if (ufo.Status is UfoStatus.Landed or UfoStatus.IgnoreMe) _ufos[index] = LiftUfo(ufo, fromSite: true);
-        else if (ufo.Status == UfoStatus.Crashed) _ufos[index] = ufo with { Detected = false, Status = UfoStatus.Destroyed };
+        else if (ufo.Status == UfoStatus.Crashed) _ufos[index] = WorldCrashedUfo.Lifted(ufo);
     }
 
     string? ICampaignDebriefingWorld.AlienBaseInBattlescape() => _alienBases.Find(static alienBase => alienBase.InBattlescape)?.Race;
@@ -298,6 +298,7 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
         for (var follower = 0; follower < _ufos.Count; follower++)
             if (follower != index && FollowsUfo(_ufos[follower].Destination, ufo)) _ufos[follower] = WorldHunting.Restore(_ufos[follower]);
         _ufos.RemoveAt(index);
+        ClearLinksToRemovedUfos();
         _interceptionUfos.Remove(ufo.UniqueId);
     }
 

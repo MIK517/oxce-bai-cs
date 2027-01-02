@@ -92,7 +92,7 @@ public static class CampaignFactory
         // Mod::newSave loads the base with Craft::load, which removes the items that a craft's inventory does not take.
         CraftLogisticsState WithCraftItems(CraftLogisticsState state) => state with
         {
-            Items = new ReadOnlyDictionary<string, int>(state.Items.Where(item => !rules.Items.GetRequiredValue(item.Key).Battle.IgnoreInCraftEquip)
+            Items = new ReadOnlyDictionary<string, int>(state.Items.Where(item => item.Value != 0 && !rules.Items.GetRequiredValue(item.Key).Battle.IgnoreInCraftEquip)
                 .ToDictionary(StringComparer.Ordinal)),
         };
         var soldiers = new List<CampaignState.SoldierState>();
@@ -160,8 +160,8 @@ public static class CampaignFactory
         var items = new Dictionary<RuleHandle<ItemRuleFamily>, int>();
         foreach (var item in template.Items)
         {
-            if (item.Quantity <= 0) throw new InvalidDataException("Starting item quantities must be positive.");
-            items.Add(item.Rule, item.Quantity);
+            // Base::load takes any number; one of 0 is no entry.
+            if (item.Quantity != 0) items.Add(item.Rule, item.Quantity);
         }
         // Mod::newSave unloads every weapon when the combined raw capacity is negative.
         for (var index = 0; index < crafts.Length; index++)
@@ -172,7 +172,8 @@ public static class CampaignFactory
             foreach (var item in CraftLogistics.UnloadedWeaponItems(state, rules))
             {
                 var handle = rules.Items.GetRequired(item.Key);
-                items[handle] = checked(items.GetValueOrDefault(handle) + item.Value);
+                var total = checked(items.GetValueOrDefault(handle) + item.Value);
+                if (total == 0) items.Remove(handle); else items[handle] = total;
             }
             crafts[index] = craft with
             {
@@ -185,7 +186,7 @@ public static class CampaignFactory
             crafts[index] = crafts[index] with { Logistics = crafts[index].Logistics with { Longitude = longitude, Latitude = latitude } };
         var startingBase = new CampaignState.BaseState(
             0, baseName, longitude, latitude, facilities, crafts, soldiers, items, template.Scientists, template.Engineers)
-        { FakeUnderwater = template.FakeUnderwater };
+        { FakeUnderwater = template.FakeUnderwater, InBattlescape = template.InBattlescape, RetaliationTarget = template.RetaliationTarget };
         var start = rules.Campaign.StartingTime;
         var identity = new CampaignIdentity(
             request.Id,
